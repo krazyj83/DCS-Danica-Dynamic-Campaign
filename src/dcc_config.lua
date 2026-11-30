@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.74.0",
+  version         = "0.75.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -611,6 +611,7 @@ DCC.config = {
     blue  = { 0.137, 0.451, 0.957, 1.0 },   -- #2373F4
     red   = { 0.875, 0.188, 0.110, 1.0 },   -- #DF301C
     front = { 1.00, 0.85, 0.10, 1.0 },
+    closed = { 1.00, 0.55, 0.00, 1.0 },   -- v0.75: "RUNWAY CLOSED" on the F10 map (orange)
   },
 
   debug = false,

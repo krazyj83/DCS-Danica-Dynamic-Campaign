@@ -940,9 +940,26 @@ do
   wh:setItem("F-16C_50", 1)                             -- one landed meanwhile
   B.readWarehouses()
   check("...the campaign keeps its planes (and counts the one that landed)", ns.air["F-16C_50"] == 11, ns.air["F-16C_50"])
+  -- v0.75 (players: which bases are closed?): on the F10 map at once, and in Campaign status
+  local function closedLabel()
+    for _, m in pairs(MOCK.marks) do
+      if m.kind == "text" and tostring(m.args[6]):find("RUNWAY CLOSED", 1, true) then return m end
+    end
+  end
+  local lab = closedLabel()
+  check("v0.75: \"RUNWAY CLOSED - opens in 1 h 40 min\" on the F10 map, for both sides",
+    lab ~= nil and lab.coal == -1 and lab.args[6]:find("opens in 1 h 40 min", 1, true) ~= nil, lab and lab.args[6])
+  local stat = table.concat(B.opsStatusLines("blue"), "\n")
+  check("...in BLUE's Campaign status as its own", stat:find("Runways closed (helicopters only): " .. war:nodeName(kid), 1, true) ~= nil, stat)
+  check("...and in RED's as the enemy's", table.concat(B.opsStatusLines("red"), "\n"):find("Enemy runways closed: "
+    .. war:nodeName(kid), 1, true) ~= nil)
+  local pubClosed = false
+  for _, n in ipairs(B.publicState().nodes) do if n.id == kid and n.runwayClosed then pubClosed = true end end
+  check("...and on the web map (public.json)", pubClosed)
   war.state.runways[kid] = nil
   MOCK.advance(31)
   check("runway open again: the planes are back", wh:getItemCount("F-16C_50") == 11, wh:getItemCount("F-16C_50"))
+  check("v0.75: ...and the label is gone from the map", closedLabel() == nil)
 end
 net, MOCK.forceWorks = nil, nil
 

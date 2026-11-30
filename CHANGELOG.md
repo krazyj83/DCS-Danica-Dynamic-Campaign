@@ -6,6 +6,16 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.75.0 — 2026-11-30
+
+**Added**
+- **Closed runways are shown** (team: which bases are closed?). A cratered airfield gets an orange
+  **RUNWAY CLOSED - opens in 3 h 55 min** label on the F10 map for both sides, within 30 s of closing (gone again
+  when it opens or a repair kit fixes it). *Campaign status* lists "Runways closed (helicopters only)" for your own
+  bases and "Enemy runways closed" for the other side's. The web map's base popup says RUNWAY CLOSED
+  (`runwayClosed` in public.json). Colour: `colours.closed`.
+- DCS test plan: new P-211 (in the Røgtest list).
+
 ## 0.74.0 — 2026-11-30
 
 **Added**

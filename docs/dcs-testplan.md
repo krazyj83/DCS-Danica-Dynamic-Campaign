@@ -94,6 +94,7 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-114](#p-114) | Rookie-periode og loss-log (v0.69) |
 | [P-413](#p-413) | SA-11 kan rammes (v0.72) |
 | [P-709](#p-709) | FARP-pladser: survey og markør (v0.74) |
+| [P-211](#p-211) | Lukkede baner vises på kortet (v0.75) |
 
 ---
 
@@ -674,6 +675,20 @@ end vejledningen siger, så tallene kan rettes.
 Feedback:
 v0.54.0: bro 2000 lb og bane 6000 lb i alt (kampagnen tæller vægten); minelægger 1-2, hangarskib 4 missiler.
 v0.55.0: helikoptere får ikke længere BRIDGE-missioner (tjek boardet i en AH-64D: ingen BRIDGE).
+
+### P-211
+**Lukkede baner vises på kortet**
+`Status: IKKE TESTET` · Spillere: 1-2 · Kort: alle · Siden v0.75 · Offline: test_ext4
+
+1. Luk en fjendtlig bane (RUNWAY-mission: 6000 lb på banen), eller vent på en SCUD mod en egen base.
+2. Åbn F10-kortet inden for et halvt minut. Åbn *Campaign status*. Se også web-kortet, hvis det kører.
+3. Vent til banen åbner igen (4 timer) eller brug et *Runway repair kit*.
+
+**Forvent:** Orange tekst "RUNWAY CLOSED - opens in 3 h 55 min" ved basen for begge sider, inden for 30 sekunder.
+*Campaign status*: "Runways closed (helicopters only): …" for egne baser, "Enemy runways closed: …" for fjendens.
+Web-kortet: "RUNWAY CLOSED" i basens popup. Når banen åbner, forsvinder teksten.
+
+Feedback: v0.74, 30. nov: ønske fra holdet: en indikator for hvilke baser der er lukkede, fx når banen er ødelagt.
 
 ## P-300 · Jordkrigen
 

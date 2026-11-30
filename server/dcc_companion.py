@@ -343,8 +343,8 @@ function draw(d){
   for(const n of d.nodes||[]){
     const c=n.side==='blue'?css('--blue'):css('--red');pts.push([n.lat,n.lon]);
     L.circleMarker([n.lat,n.lon],{radius:n.depot?9:(n.kind==='airbase'?7:5),color:'#000',weight:1,
-      fillColor:c,fillOpacity:.9}).bindTooltip(esc(n.name)+(n.depot?' (depot)':'')+(n.farp?' – FARP':''))
-      .bindPopup(`<b>${esc(n.name)}</b><br>${n.side.toUpperCase()} ${n.depot?'depot':esc(n.kind)}${n.farp?' · FARP':''}`).addTo(layer);
+      fillColor:c,fillOpacity:.9}).bindTooltip(esc(n.name)+(n.depot?' (depot)':'')+(n.farp?' – FARP':'')+(n.runwayClosed?' – RUNWAY CLOSED':''))
+      .bindPopup(`<b>${esc(n.name)}</b><br>${n.side.toUpperCase()} ${n.depot?'depot':esc(n.kind)}${n.farp?' · FARP':''}${n.runwayClosed?' · <b style="color:#f80">RUNWAY CLOSED</b>':''}`).addTo(layer);
   }
   if(!fitted&&pts.length){map.fitBounds(pts,{padding:[20,20]});fitted=true}
   document.getElementById('mapname').textContent=d.map;
