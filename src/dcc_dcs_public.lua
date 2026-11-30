@@ -52,7 +52,8 @@ function B.publicState()
   for _, id in ipairs(war.T.order) do
     local tn, ns = war.T.nodes[id], st.nodes[id]
     out.nodes[#out.nodes + 1] = { id = id, name = tn.name, lat = tn.lat, lon = tn.lon, kind = tn.kind,
-      depot = tn.depot, side = ns.side, farp = war:farpAt(id) or nil }
+      depot = tn.depot, side = ns.side, farp = war:farpAt(id) or nil,
+      runwayClosed = (war.runwayClosed and war:runwayClosed(id)) or nil }   -- v0.75
   end
   local terr = DCC.territory.compute(war)
   local function r5(v) return math.floor(v * 1e5 + 0.5) / 1e5 end

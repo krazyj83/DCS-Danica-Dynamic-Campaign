@@ -240,7 +240,51 @@ function B.runwayWatch()
       if not s then U.log("ERROR warehouses after runway change: %s", tostring(err)) end
     end
     B.runwayKey = key
+    -- v0.75: the F10 map shows it at once (not at the next 5 min tick)
+    local s, err = pcall(B.draw)
+    if not s then U.log("ERROR redraw after runway change: %s", tostring(err)) end
   end
+end
+
+-- v0.75: how long until a closed runway opens, in words ("2 h 40 min").
+function B.runwayOpensIn(id)
+  local r = B.war.state.runways and B.war.state.runways[id]
+  if not (r and r.closedUntil) then return "" end
+  local min = math.max(0, (r.closedUntil - B.war.state.tick) * DCC.config.tickSeconds / 60)
+  local h, m = math.floor(min / 60), math.floor(min % 60 / 5 + 0.5) * 5
+  if m == 60 then h, m = h + 1, 0 end
+  if h > 0 then return m > 0 and string.format("%d h %d min", h, m) or string.format("%d h", h) end
+  return string.format("%d min", math.max(5, m))
+end
+
+-- v0.75 (players: which bases are closed?): "RUNWAY CLOSED - opens in 3 h" at every cratered airfield on the F10
+-- map, for both sides (the bombers know what they hit), orange.
+local baseDrawOps = B.drawOps
+function B.drawOps(newMark, toVec3)
+  baseDrawOps(newMark, toVec3)
+  for id in pairs(B.closedRunways()) do
+    local p = B.nodePos[id]
+    if p then
+      trigger.action.textToAll(-1, newMark(), { x = p.x - 2500, y = p.y, z = p.z + 2500 }, DCC.config.colours.closed,
+        { 0, 0, 0, 0.5 }, 13, true, "RUNWAY CLOSED - opens in " .. B.runwayOpensIn(id))
+    end
+  end
+end
+
+-- ...and in Campaign status: own closed runways first, then the enemy's.
+local baseStatusLines = B.opsStatusLines
+function B.opsStatusLines(side)
+  local lines = baseStatusLines(side)
+  local war, own, enemy = B.war, {}, {}
+  for _, id in ipairs(war.T.order) do
+    if B.closedRunways()[id] then
+      local t = string.format("%s (opens in %s)", war:nodeName(id), B.runwayOpensIn(id))
+      if war.state.nodes[id].side == side then own[#own + 1] = t else enemy[#enemy + 1] = t end
+    end
+  end
+  if #own > 0 then lines[#lines + 1] = "Runways closed (helicopters only): " .. table.concat(own, ", ") end
+  if #enemy > 0 then lines[#lines + 1] = "Enemy runways closed: " .. table.concat(enemy, ", ") end
+  return lines
 end
 
 local basePoll2 = B.opsPoll

@@ -110,7 +110,7 @@ building, MEDEVAC, prisoners — the moment they spawn, so a rear base always ha
 | **AIRASSAULT** | Transport helicopters | A weak enemy base near the front (not a depot), and the own base to load troops at | Your troops land within 3 km of it (CTLD) | They attack it at once. When you are airborne an **AI gunship pair** (AH-64D / Mi-24P) flies ahead to clear the landing zone (v0.49) |
 | **POW** | Transport helicopters | Prisoners after a capture or surrender | Flown to an own airbase or depot | Interrogation: intel on the 2 nearest enemy bases; +10 points |
 | **AMPHIB** | Anyone | Your marines' landing helicopters from the Tarawa / Kuznetsov | Within 20 km before they land | Marines attack a coastal town |
-| **RUNWAY** | A2G | Enemy airbase near the front, or a depot | 6000 lb of bombs within 60 m of the runway centre line (v0.54) | Airfield closed 4 h: no airlifts, no fixed-wing spawns; repair costs 30 SU |
+| **RUNWAY** | A2G | Enemy airbase near the front, or a depot | 6000 lb of bombs within 60 m of the runway centre line (v0.54) | Airfield closed 4 h: no airlifts, no fixed-wing spawns; repair costs 30 SU. Shown to both sides as orange **RUNWAY CLOSED - opens in …** on the F10 map, in *Campaign status* and on the web map (v0.75) |
 | **INDUSTRY** | A2G | Enemy factory, power plant or refinery | 2 of its 3 buildings destroyed | That side's production −12 % per site until rebuilt (a day, 80 SU) |
 | **ARTY / FORT / BRIDGE** | A2G (BRIDGE: fixed-wing only, v0.55) | Enemy battery / bunkers / a bridge on a supply road | Destroyed | See [Ground war](#ground-war) |
 | **ANTISHIP** | A2G | Enemy carrier group (once found) | Sunk | Its air wing is gone for the rest of the war |
