@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.72.0",
+  version         = "0.74.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -208,6 +208,20 @@ DCC.config = {
                               --   older save); captured towns still need building
     farpPads       = 2,       -- helipads per FARP (v0.38: one invisible pad let only one helicopter spawn);
                               --   make_mission.py builds DCC_FARP_<town>_<side>, ..._2, ...
+    -- v0.74 (beta 24 Nov: FARPs in towns and woods): at mission start DCS rates every FARP spot and looks for a clear
+    -- one nearby; an F10 marker "FARP <town>" marks a spot by hand (a script cannot see trees). Written to
+    -- Saved Games\DCS\DCC\farp_sites_<Map>.json; copy it to theaters/farp_sites/ and rebuild the .miz.
+    farpSurvey = {
+      enabled = true,
+      startSec = 120, stepSec = 1,   -- starts this long after mission start, one town and side per step
+      clearM = 150,                  -- the ground is sampled (9 points) this far around the pads' middle
+      buildingM = 250,               -- buildings (DCS scenery objects) counted within this radius
+      maxBuildings = 0, maxSlopeM = 6, maxRoadPoints = 1,  -- a usable spot: no buildings, flat, at most 1 road point
+      ringsKm = { 1.5, 2.5, 3.5, 4.5 }, bearings = 16,   -- candidate spots around the town
+      sideMarginM = 300,             -- BLUE's spots east of the town, RED's west, at least this far off the middle
+      kmPenalty = 2,                 -- score per km from the town (closer is better)
+      markMaxKm = 6,                 -- a marker counts within this distance of the town
+    },
     antishipChance = 0.4,     -- chance per hour of an AI strike on a known enemy ship
     -- v0.56: the missions' winds (make_mission.py; DCS cannot change wind while a mission runs). Prevailing
     -- direction per map (degrees FROM), varied by up to fromSpread; speeds in m/s at ground / 2000 m / 8000 m.
@@ -231,12 +245,12 @@ DCC.config = {
       -- v0.70 (players: wind too strong): the pressure systems' strength - wind grows with the pressure
       -- difference, so 0.5 is roughly half the wind (was 1: 1200-1700 Pa above/below normal); and gusts at the
       -- ground (DCS turbulence units) under a high and under a low (was 0-12 and 20-50)
-      pressureScale = 0.5,
+      pressureScale = 0.3,          -- v0.73: 0.3 (was 0.5; players: still a bit too windy)
       turbulence = { high = { 0, 6 }, low = { 5, 18 } },
       -- v0.71: wind limits (m/s). checkAfterSec after mission start the wind is measured at every airbase (10 m
       -- above the ground and at 2000 m) and written to dcs.log; a weather version over either limit is skipped by
       -- the server hook's daily restart from then on (Saved Games\DCS\DCC\windy.txt; delete it to try them again)
-      windLimit = { ground = 7.7, at2000 = 18, checkAfterSec = 60 },
+      windLimit = { ground = 4.6, at2000 = 10.8, checkAfterSec = 60 },  -- v0.73: 40 % lower (were 7.7 / 18; players)
     },
   },
   jtac = { laserCode = 1688, searchKm = 6, standoffKm = 4 },
@@ -414,6 +428,9 @@ DCC.config = {
     zoneRadiusM      = 600,    -- around a town or carrier
     farpZoneRadiusM  = 300,    -- v0.56: around a town's own FARP pads (troops and crates of that town)
     dropKm           = 3,      -- troops or crates this close to a base count as delivered there
+    dropKeepSec      = 60,     -- v0.74: a parachuted crate stays on the ground this long after delivery, then goes
+    dropWatchSec     = 180,    -- v0.74: a parachuted crate is watched this long for its touchdown (then delivered
+                               --   where it is, or reported lost)
     fobFarpKm        = 5,      -- a CTLD FOB this close to a town makes the town a FARP
     fobChargeKm      = 40,     -- crates at a FOB are paid by the nearest own base this close
     aaDefenceKm      = 3,      -- an AA system this close to an own base digs it in one level

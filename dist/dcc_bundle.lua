@@ -1,4 +1,4 @@
--- Danica Dynamic Campaign bundle 0.72.0 (generated - edit the sources, not this file)
+-- Danica Dynamic Campaign bundle 0.74.0 (generated - edit the sources, not this file)
 
 -- >>> src/dcc_config.lua
 do
@@ -12,7 +12,7 @@ do
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.72.0",
+  version         = "0.74.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -212,6 +212,20 @@ DCC.config = {
                               --   older save); captured towns still need building
     farpPads       = 2,       -- helipads per FARP (v0.38: one invisible pad let only one helicopter spawn);
                               --   make_mission.py builds DCC_FARP_<town>_<side>, ..._2, ...
+    -- v0.74 (beta 24 Nov: FARPs in towns and woods): at mission start DCS rates every FARP spot and looks for a clear
+    -- one nearby; an F10 marker "FARP <town>" marks a spot by hand (a script cannot see trees). Written to
+    -- Saved Games\DCS\DCC\farp_sites_<Map>.json; copy it to theaters/farp_sites/ and rebuild the .miz.
+    farpSurvey = {
+      enabled = true,
+      startSec = 120, stepSec = 1,   -- starts this long after mission start, one town and side per step
+      clearM = 150,                  -- the ground is sampled (9 points) this far around the pads' middle
+      buildingM = 250,               -- buildings (DCS scenery objects) counted within this radius
+      maxBuildings = 0, maxSlopeM = 6, maxRoadPoints = 1,  -- a usable spot: no buildings, flat, at most 1 road point
+      ringsKm = { 1.5, 2.5, 3.5, 4.5 }, bearings = 16,   -- candidate spots around the town
+      sideMarginM = 300,             -- BLUE's spots east of the town, RED's west, at least this far off the middle
+      kmPenalty = 2,                 -- score per km from the town (closer is better)
+      markMaxKm = 6,                 -- a marker counts within this distance of the town
+    },
     antishipChance = 0.4,     -- chance per hour of an AI strike on a known enemy ship
     -- v0.56: the missions' winds (make_mission.py; DCS cannot change wind while a mission runs). Prevailing
     -- direction per map (degrees FROM), varied by up to fromSpread; speeds in m/s at ground / 2000 m / 8000 m.
@@ -235,12 +249,12 @@ DCC.config = {
       -- v0.70 (players: wind too strong): the pressure systems' strength - wind grows with the pressure
       -- difference, so 0.5 is roughly half the wind (was 1: 1200-1700 Pa above/below normal); and gusts at the
       -- ground (DCS turbulence units) under a high and under a low (was 0-12 and 20-50)
-      pressureScale = 0.5,
+      pressureScale = 0.3,          -- v0.73: 0.3 (was 0.5; players: still a bit too windy)
       turbulence = { high = { 0, 6 }, low = { 5, 18 } },
       -- v0.71: wind limits (m/s). checkAfterSec after mission start the wind is measured at every airbase (10 m
       -- above the ground and at 2000 m) and written to dcs.log; a weather version over either limit is skipped by
       -- the server hook's daily restart from then on (Saved Games\DCS\DCC\windy.txt; delete it to try them again)
-      windLimit = { ground = 7.7, at2000 = 18, checkAfterSec = 60 },
+      windLimit = { ground = 4.6, at2000 = 10.8, checkAfterSec = 60 },  -- v0.73: 40 % lower (were 7.7 / 18; players)
     },
   },
   jtac = { laserCode = 1688, searchKm = 6, standoffKm = 4 },
@@ -418,6 +432,9 @@ DCC.config = {
     zoneRadiusM      = 600,    -- around a town or carrier
     farpZoneRadiusM  = 300,    -- v0.56: around a town's own FARP pads (troops and crates of that town)
     dropKm           = 3,      -- troops or crates this close to a base count as delivered there
+    dropKeepSec      = 60,     -- v0.74: a parachuted crate stays on the ground this long after delivery, then goes
+    dropWatchSec     = 180,    -- v0.74: a parachuted crate is watched this long for its touchdown (then delivered
+                               --   where it is, or reported lost)
     fobFarpKm        = 5,      -- a CTLD FOB this close to a town makes the town a FARP
     fobChargeKm      = 40,     -- crates at a FOB are paid by the nearest own base this close
     aaDefenceKm      = 3,      -- an AA system this close to an own base digs it in one level
@@ -12654,6 +12671,10 @@ local function isSupply(desc) return type(desc) == "table" and desc.dccSupply ==
 local function validPos(p) return type(p) == "table" and p.x and p.z and (math.abs(p.x) > 1000 or math.abs(p.z) > 1000) end
 function B.crateRealPos(crate, pos)
   if validPos(pos) then return pos end
+  -- v0.74: CTLD's own handle on the crate first (a DCS-native drop), then by name
+  local ds = crate and crate.dcsStatic
+  local dp = ds and ok(ds.isExist, ds) and ok(ds.getPoint, ds)
+  if validPos(dp) then return dp end
   local so = crate and crate.crateName and ok(StaticObject.getByName, crate.crateName)
   local sp = so and ok(so.getPoint, so)
   if validPos(sp) then return sp end
@@ -12726,13 +12747,53 @@ function B.ctldCrateDown(crate, pos)
   local farpBefore, supBefore = war:farpStock(node), ns.supply or 0
   war:deliverCrate(side, node, CC().supplyCrateSU)
   local mgr = CTLDCrateManager.getInstance()
-  ok(mgr.destroyCrate, mgr, crate.crateName)
+  if crate.fromParachute then
+    -- v0.74: a parachuted crate stays where it landed for a while (beta 24 Nov: the parachutes vanished at once)
+    local name = crate.crateName
+    timer.scheduleFunction(function() ok(mgr.destroyCrate, mgr, name) end, nil, timer.getTime() + (CC().dropKeepSec or 0))
+  else
+    ok(mgr.destroyCrate, mgr, crate.crateName)
+  end
   local what = deliveryText(war, node, farpBefore, supBefore)
   trigger.action.outTextForCoalition(coalOf(side), string.format("Supply crate delivered to %s: %s.",
     war:nodeName(node), what), 10)
   U.log("supply crate %s delivered to %s: %s", tostring(crate.crateName), node, what)
   B.afterDelivery(node)
   return true
+end
+
+-- v0.74: a crate is delivered once, whichever way it arrives (unloaded, CTLD's own touchdown and unpack, our watch)
+B.crateDone = B.crateDone or {}
+function B.crateDownOnce(crate, pos)
+  if not crate then return false end
+  if crate.crateName and B.crateDone[crate.crateName] then return true end
+  local r = B.ctldCrateDown(crate, pos)
+  if r and crate.crateName then B.crateDone[crate.crateName] = true end
+  return r
+end
+
+-- v0.74: a crate under its parachute: watched until it touches the ground (3 m), then delivered there. Lost if it
+-- is shot down; after dropWatchSec it counts wherever it is.
+function B.watchFallingCrate(crate)
+  local t0 = timer.getTime()
+  local function step()
+    if B.crateDone[crate.crateName] then return nil end
+    local p = B.crateRealPos(crate, nil)
+    local timeout = timer.getTime() - t0 > (CC().dropWatchSec or 180)
+    if p then
+      local agl = p.y - (ok(land.getHeight, { x = p.x, y = p.z }) or 0)
+      if agl <= 3 or timeout then
+        B.crateDownOnce(crate, p)
+        return nil
+      end
+    elseif timeout then
+      B.crateDownOnce(crate, nil)
+      return nil
+    end
+    return timer.getTime() + 1
+  end
+  timer.scheduleFunction(function() local s, e = pcall(step); if not s then U.log("ERROR crate watch: %s", tostring(e)) else return e end end,
+    nil, timer.getTime() + 1)
 end
 
 -- ===========================================================================
@@ -12948,7 +13009,8 @@ function B.ctldHook()
   CM.unpackCrate = function(self, crateName, unpacker)
     local crate = self.crates and self.crates[crateName]
     if crate and isSupply(crate.descriptor) then
-      if not B.ctldCrateDown(crate, crate.position) then
+      if B.crateDone[crateName] then return end
+      if not B.crateDownOnce(crate, crate.position) then
         say(unpacker, "Supply crates are delivered by unloading them at a friendly base.")
       end
       return
@@ -13064,8 +13126,16 @@ function B.ctldSubscribe()
   local function on(name, fn)
     ed:subscribe(name, function(ev) if B.war then local s, e = pcall(fn, ev); if not s then U.log("ERROR ctld %s: %s", name, tostring(e)) end end end)
   end
-  on("OnCrateUnloaded", function(ev) B.ctldCrateDown(ev.crate, ev.position) end)
-  on("OnCrateParachuteLanded", function(ev) B.ctldCrateDown(ev.crate, ev.position or (ev.crate and ev.crate.position)) end)
+  on("OnCrateUnloaded", function(ev)
+    -- v0.74: released in flight it is still falling - delivered where it lands, not where it left the ramp (beta
+    -- 24 Nov: the crate was taken at once and the parachute vanished in mid-air)
+    if ev.crate and (ev.crate.state == "falling" or ev.crate.fromParachute) and isSupply(ev.crate.descriptor) then
+      B.watchFallingCrate(ev.crate)
+    else
+      B.crateDownOnce(ev.crate, ev.position)
+    end
+  end)
+  on("OnCrateParachuteLanded", function(ev) B.crateDownOnce(ev.crate, ev.position or (ev.crate and ev.crate.position)) end)
   on("OnTroopsParachuteLanded", function(ev)
     local tg = ev.troops
     local pos = ev.positions and ev.positions[1]
@@ -18274,6 +18344,232 @@ end
 
 end
 
+-- >>> src/dcc_dcs_farpsite.lua
+do
+-- ============================================================================
+-- Danica Dynamic Campaign - FARP site survey (DCS bridge), v0.74
+-- Loads after dcc_dcs_world.lua.
+-- ----------------------------------------------------------------------------
+-- The FARP pads are baked into the .miz by tools/make_mission.py, 1.5 km east (BLUE) or west (RED) of each
+-- town - blind, because only DCS knows where the buildings, slopes, roads and water are. Players found pads in
+-- the middle of towns and woods (beta 24 Nov). So, once per mission:
+--   * the survey rates every FARP spot in DCS (buildings within buildingM, slope, water, roads) and looks for a
+--     clear, flat spot nearby on the same side of the town;
+--   * a player can mark a better spot on the F10 map: a marker whose text is "FARP <town>" (trees cannot be
+--     seen by a script - a pilot can);
+--   * the result goes to Saved Games\DCS\DCC\farp_sites_<Map>.json. Copy that file to theaters/farp_sites/ in
+--     the repository and rebuild the .miz: make_mission.py puts the pads there (a marked spot before the
+--     survey's, the survey's before the old blind one).
+-- The pads cannot move while a mission runs (they are airbases baked into the .miz).
+-- ============================================================================
+
+local B, U = DCC.dcs, DCC.util
+
+local function SC() return DCC.config.world.farpSurvey or {} end
+local function ok(f, ...)
+  local s, r = pcall(f, ...)
+  if s then return r end
+  return nil
+end
+
+local SIDES = { "blue", "red" }
+B.farpSites = B.farpSites or {}
+
+-- How good a spot is for a FARP (centre of the two pads). Lower score is better; ok = usable.
+function B.farpSiteScore(x, z)
+  local c = SC()
+  local r = c.clearM or 150
+  local st = land.SurfaceType or {}
+  local hmin, hmax, wet, road = math.huge, -math.huge, 0, 0
+  for i = 0, 8 do
+    local px, pz = x, z
+    if i > 0 then
+      local a = (i - 1) * math.pi / 4
+      px, pz = x + math.cos(a) * r, z + math.sin(a) * r
+    end
+    local s = ok(land.getSurfaceType, { x = px, y = pz })
+    if s == st.WATER or s == st.SHALLOW_WATER then wet = wet + 1
+    elseif s == st.ROAD or s == st.RUNWAY then road = road + 1 end
+    local h = ok(land.getHeight, { x = px, y = pz }) or 0
+    hmin, hmax = math.min(hmin, h), math.max(hmax, h)
+  end
+  local bld = 0
+  if world.searchObjects and Object and Object.Category and Object.Category.SCENERY then
+    local vol = { id = world.VolumeType.SPHERE, params = { point = { x = x, y = hmin, z = z }, radius = c.buildingM or 250 } }
+    pcall(world.searchObjects, Object.Category.SCENERY, vol, function() bld = bld + 1; return true end)
+  end
+  local slope = hmax - hmin
+  local usable = wet == 0 and road <= (c.maxRoadPoints or 1) and slope <= (c.maxSlopeM or 6)
+    and bld <= (c.maxBuildings or 0)
+  return { ok = usable, score = bld * 10 + slope + road * 5 + wet * 50, buildings = bld, slope = slope,
+           wet = wet, road = road }
+end
+
+-- Where a side's pads stand now: the middle of its pads (they stand 60 m apart, north of the first).
+function B.farpPadCentre(id, side)
+  local ab = ok(Airbase.getByName, "DCC_FARP_" .. id .. "_" .. side)
+  local p = ab and ok(ab.getPoint, ab)
+  if not p then return nil end
+  local n = DCC.config.world.farpPads or 1
+  return { x = p.x + (n - 1) * 30, z = p.z }
+end
+
+local function ll(p)
+  local lat, lon = coord.LOtoLL({ x = p.x, y = 0, z = p.z })
+  return math.floor(lat * 1e5 + 0.5) / 1e5, math.floor(lon * 1e5 + 0.5) / 1e5
+end
+
+-- Survey one town for one side: rate the pads where they are, and find the best spot on that side of the town.
+function B.surveyFarpSite(id, side)
+  local c = SC()
+  local town = B.nodePos[id]
+  local now = B.farpPadCentre(id, side)
+  if not town or not now then return nil end
+  local rec = { now = B.farpSiteScore(now.x, now.z) }
+  rec.now.lat, rec.now.lon = ll(now)
+  local sign = (side == "blue") and 1 or -1           -- BLUE's pads east of the town (+z), RED's west
+  local best
+  for _, km in ipairs(c.ringsKm or { 1.5, 2.5, 3.5, 4.5 }) do
+    local n = c.bearings or 16
+    for k = 0, n - 1 do
+      local a = k * 2 * math.pi / n
+      local dx, dz = math.cos(a) * km * 1000, math.sin(a) * km * 1000
+      if dz * sign >= (c.sideMarginM or 300) then
+        local s = B.farpSiteScore(town.x + dx, town.z + dz)
+        s.score = s.score + km * (c.kmPenalty or 2)
+        if s.ok and (not best or s.score < best.score) then
+          best = s
+          best.x, best.z, best.km = town.x + dx, town.z + dz, km
+        end
+      end
+    end
+  end
+  if best then best.lat, best.lon = ll(best) end
+  rec.best = best
+  B.farpSites[id] = B.farpSites[id] or {}
+  B.farpSites[id][side] = rec
+  local cur = rec.now
+  U.log("FARP site %s %s: now %d building(s) within %d m, %.0f m slope%s%s -> %s", id, side, cur.buildings,
+    c.buildingM or 250, cur.slope, cur.wet > 0 and ", water" or "", cur.road > (c.maxRoadPoints or 1) and ", road" or "",
+    cur.ok and "fine where it is" or (best and string.format("suggest %.5f, %.5f (%d buildings, %.0f m slope, %.1f km out)",
+      best.lat, best.lon, best.buildings, best.slope, best.km) or "no clear spot found nearby - mark one on the F10 map"))
+  return rec
+end
+
+-- The file for the repository: per town and side the spot to build the pads at, and where it came from.
+function B.writeFarpSites()
+  local war = B.war
+  local marks = war.state.farpMarks or {}
+  local out = { map = war.T.name, version = DCC.config.version, sites = {} }
+  for _, id in ipairs(war.T.order) do
+    if war:canHaveFarp(id) then
+      local e = {}
+      for _, side in ipairs(SIDES) do
+        local m = marks[id] and marks[id][side]
+        local r = B.farpSites[id] and B.farpSites[id][side]
+        if m then
+          e[side] = { lat = m.lat, lon = m.lon, source = "mark", by = m.by }
+        elseif r and r.now.ok then
+          e[side] = { lat = r.now.lat, lon = r.now.lon, source = "now" }
+        elseif r and r.best then
+          e[side] = { lat = r.best.lat, lon = r.best.lon, source = "survey", buildings = r.best.buildings,
+                      slope = math.floor(r.best.slope + 0.5), was = { buildings = r.now.buildings,
+                      slope = math.floor(r.now.slope + 0.5) } }
+        elseif r then
+          e[side] = { lat = r.now.lat, lon = r.now.lon, source = "now", problem = true,
+                      buildings = r.now.buildings, slope = math.floor(r.now.slope + 0.5) }
+        end
+      end
+      if next(e) then out.sites[id] = e end
+    end
+  end
+  local s, text = pcall(DCC.json.encode, out)
+  if s and DCC.persist and DCC.persist.writeFile then
+    DCC.persist.writeFile("farp_sites_" .. war.T.name .. ".json", text)
+  end
+  return out
+end
+
+-- Run the survey a town at a time (stepSec apart), startSec after mission start; then write the file.
+function B.startFarpSurvey()
+  local c = SC()
+  if c.enabled == false then return end
+  local jobs = {}
+  for _, id in ipairs(B.war.T.order) do
+    if B.war:canHaveFarp(id) then
+      for _, side in ipairs(SIDES) do jobs[#jobs + 1] = { id, side } end
+    end
+  end
+  local i, bad = 0, 0
+  local function step()
+    i = i + 1
+    local j = jobs[i]
+    if not j then
+      B.writeFarpSites()
+      B.farpSurveyDone = true
+      U.log("FARP site survey done: %d of %d FARP spots are in towns, woods' edges or on slopes - see farp_sites_%s.json",
+        bad, #jobs, B.war.T.name)
+      return nil
+    end
+    local s, r = pcall(B.surveyFarpSite, j[1], j[2])
+    if not s then U.log("ERROR FARP survey %s %s: %s", j[1], j[2], tostring(r))
+    elseif r and not r.now.ok then bad = bad + 1 end
+    return timer.getTime() + (c.stepSec or 1)
+  end
+  timer.scheduleFunction(function() local s, r = pcall(step); if s then return r end end, nil,
+    timer.getTime() + (c.startSec or 120))
+end
+
+-- A player's F10 marker "FARP <town>" (town name or id) marks the spot for his side's pads there.
+function B.farpMark(text, pos, side, by)
+  if type(text) ~= "string" or not pos or not side then return false end
+  local want = text:lower():match("^%s*farp%s+(.-)%s*$")
+  if not want or want == "" then return false end
+  local war = B.war
+  local id
+  for _, nid in ipairs(war.T.order) do
+    if war:canHaveFarp(nid) and (nid:lower() == want or war:nodeName(nid):lower() == want) then id = nid; break end
+  end
+  local coal = side == "blue" and coalition.side.BLUE or coalition.side.RED
+  if not id then
+    trigger.action.outTextForCoalition(coal, string.format("FARP marker: no town called \"%s\".", want), 10)
+    return false
+  end
+  local town = B.nodePos[id]
+  local d = math.sqrt((pos.x - town.x) ^ 2 + (pos.z - town.z) ^ 2)
+  if d > (SC().markMaxKm or 6) * 1000 then
+    trigger.action.outTextForCoalition(coal, string.format("FARP marker: %s is %.1f km away - mark a spot within %d km.",
+      war:nodeName(id), d / 1000, SC().markMaxKm or 6), 10)
+    return false
+  end
+  local lat, lon = ll(pos)
+  war.state.farpMarks = war.state.farpMarks or {}
+  war.state.farpMarks[id] = war.state.farpMarks[id] or {}
+  war.state.farpMarks[id][side] = { lat = lat, lon = lon, by = by }
+  local s = B.farpSiteScore(pos.x, pos.z)
+  trigger.action.outTextForCoalition(coal, string.format("FARP spot for %s noted (%d buildings within %d m, %.0f m slope). "
+    .. "It is used from the next mission build.", war:nodeName(id), s.buildings, SC().buildingM or 250, s.slope), 15)
+  U.log("FARP site %s %s marked at %.5f, %.5f by %s", id, side, lat, lon, tostring(by))
+  B.writeFarpSites()
+  return true
+end
+
+local MARK_ADDED, MARK_CHANGE = 25, 26
+local baseOps = B.onOpsEvent
+function B.onOpsEvent(e)
+  if baseOps then baseOps(e) end
+  local ev = world.event
+  if e.id == (ev.S_EVENT_MARK_ADDED or MARK_ADDED) or e.id == (ev.S_EVENT_MARK_CHANGE or MARK_CHANGE) then
+    local side = (e.coalition == coalition.side.BLUE and "blue") or (e.coalition == coalition.side.RED and "red") or nil
+    local u = e.initiator
+    local by = u and ok(u.getPlayerName, u) or (u and ok(u.getName, u))
+    local s, r = pcall(B.farpMark, e.text, e.pos, side, by)
+    if not s then U.log("ERROR FARP marker: %s", tostring(r)) end
+  end
+end
+
+end
+
 -- >>> src/dcc_main.lua
 do
 -- ============================================================================
@@ -18518,6 +18814,10 @@ function DCC.start()
       safe("drawIntel", DCC.dcs.drawIntel)()
       return t + cfg.intel.drawEverySeconds
     end, nil, timer.getTime() + 6)
+  end
+
+  if DCC.dcs.startFarpSurvey then     -- v0.74: FARP pads in towns and woods - rate them, suggest better spots
+    safe("farpSurvey", DCC.dcs.startFarpSurvey)()
   end
 
   if DCC.dcs.runSelfCheck then        -- v0.47: what beta tests kept tripping over, in dcs.log

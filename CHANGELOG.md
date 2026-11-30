@@ -6,6 +6,39 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.74.0 — 2026-11-30
+
+**Added**
+- **FARP site survey** (players: FARPs in the middle of a town or a forest, no room to manoeuvre). The pads were
+  placed blind, 1.5 km east / west of each town. Now, 2 minutes after mission start, DCS rates every FARP spot
+  (buildings within 250 m, slope, water, roads) and looks for a clear, flat spot within 1.5–4.5 km on the same side
+  of the town. dcs.log: "DCC: FARP site <town> <side>: now 6 building(s) … -> suggest <lat>, <lon>".
+- **Mark a FARP spot by hand:** an F10 marker with the text `FARP <town>` (within 6 km of it) marks the spot for your
+  side's pads there. A script cannot see trees, a pilot can; a marked spot beats the survey's.
+- Both go to `Saved Games\DCS\DCC\farp_sites_<Map>.json`. Copy it to `theaters/farp_sites/` and rebuild:
+  `make_mission.py` puts the pads there. The pads cannot move while a mission runs. Config `world.farpSurvey`.
+
+**Fixed**
+- **Parachuted cargo vanished at once** (C-130 drop at Khashuri, 24 Nov). Each crate counted the moment it left the
+  ramp and was deleted, so the parachutes disappeared in mid-air; two crates had no position yet and were "lost".
+  A crate released in flight is now watched until it touches down, delivered where it lands (within 3 km of an own
+  base), and stays on the ground for a minute (`ctld.dropKeepSec`; `dropWatchSec` 180 s). Counted once, however
+  CTLD reports the landing.
+- **The wind release (0.73.0) never reached main:** its PR was merged into the 0.72 branch after that had gone in.
+  It is part of this release.
+- DCS test plan: new P-709 (FARP site survey); P-701 to RETEST.
+
+## 0.73.0 — 2026-11-18
+
+**Changed**
+- **Wind limits 40 % lower** (players: still too windy): `world.dynamicWeather.windLimit` ground 4.6 m/s (was 7.7),
+  2000 m 10.8 m/s (was 18). The 17 Nov evening (6.2 / 11.7 m/s at Kutaisi) now counts as too windy, so the daily
+  restart skips that weather version. Needs the server hook.
+- **Calmer wind in every weather version**: the dynamic weather's pressure systems are weaker
+  (`world.dynamicWeather.pressureScale` 0.3, was 0.5), so the wind is roughly 40 % lighter even without the hook,
+  and fewer versions end up over the limits.
+- DCS test plan: P-1007 and P-1008 to RETEST.
+
 ## 0.72.0 — 2026-11-18
 
 **Changed**
