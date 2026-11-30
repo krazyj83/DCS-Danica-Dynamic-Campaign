@@ -170,6 +170,42 @@ check("...and one with no position at all is reported lost", B.ctldCrateDown(los
   and MOCK.texts[#MOCK.texts]:find("lost in the drop", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
 B.draw = rd
 
+print("C-130 airdrop: delivered where the crate lands, parachute stays (v0.74)")
+-- beta 24 Nov: RHINO's drop at Khashuri - each crate counted the moment it left the ramp and was deleted, so the
+-- parachutes vanished in mid-air; two crates had no position yet and were "lost"
+local function airdrop(x, z)
+  local c = cm:spawnCrate(supplyDesc, { x = x, y = 0, z = z }, BLUE, nil, "crate_spawn")
+  local st = c.dcsStatic or StaticObject.getByName(c.crateName)
+  st.y = 600                                               -- under its parachute, 600 m up
+  c.state, c.fromParachute, c.position = CTLDCrate.STATE.FALLING, true, nil
+  cm:_publish("OnCrateUnloaded", { crate = c, crateName = c.crateName, coalition = BLUE, descriptor = c.descriptor,
+    method = "dcs_native", timestamp = 0 })
+  return c, st
+end
+local supD, farpD = war.state.nodes[dest].supply, war:farpStock(dest)
+local fall, fst = airdrop(dp.x + 500, dp.z)
+MOCK.advance(5)
+check("released in flight: not delivered while it falls", war.state.nodes[dest].supply == supD
+  and war:farpStock(dest) == farpD and not B.crateDone[fall.crateName])
+check("...and the crate (its parachute) is still there", fst.alive == true)
+fst.y = 0
+MOCK.advance(2)
+check("touched down at the town: delivered", B.crateDone[fall.crateName] == true
+  and (war.state.nodes[dest].supply > supD or war:farpStock(dest) > farpD))
+check("...and it stays on the ground for a while", fst.alive == true)
+local supOnce = war.state.nodes[dest].supply + war:farpStock(dest)
+cm:unpackCrate(fall.crateName, nil)                       -- CTLD's own touchdown + auto-unpack
+B.crateDownOnce(fall, { x = dp.x + 500, y = 0, z = dp.z })
+check("...counted once, however CTLD reports the landing", war.state.nodes[dest].supply + war:farpStock(dest) == supOnce)
+MOCK.advance(DCC.config.ctld.dropKeepSec + 2)
+check("...then cleared after dropKeepSec", fst.alive ~= true)
+local far, farSt = airdrop(dp.x + 500, dp.z)
+farSt.x = dp.x + (DCC.config.ctld.dropKm + 2) * 1000      -- drifted far from the town
+supD = war.state.nodes[dest].supply + war:farpStock(dest)
+farSt.y = 0
+MOCK.advance(3)
+check("one that lands away from any base is not delivered", war.state.nodes[dest].supply + war:farpStock(dest) == supD)
+
 print("Troops: pick up, reinforce")
 heli.x, heli.z = kp.x + 100, kp.z
 local std = tm:_findTemplate("Standard Group")

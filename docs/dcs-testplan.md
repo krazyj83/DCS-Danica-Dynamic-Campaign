@@ -93,6 +93,7 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-113](#p-113) | Våbenlager pr. base (v0.59) |
 | [P-114](#p-114) | Rookie-periode og loss-log (v0.69) |
 | [P-413](#p-413) | SA-11 kan rammes (v0.72) |
+| [P-709](#p-709) | FARP-pladser: survey og markør (v0.74) |
 
 ---
 
@@ -1079,6 +1080,10 @@ opdateret.
 Rettet i v0.63.0: kortet og basens våbenhylder opdateres få sekunder efter en levering (ikke først ved næste 5-min
 tick). Beskeden siger, om det gik til FARP'en eller basen, med nye tal. En kasse, CTLD mistede positionen på
 (placeret ved 0,0), findes nu via sin DCS-position i stedet for at forsvinde. Test også med faldskærmsdrop.
+v0.72, 24. nov: faldskærmene på kasserne forsvandt med det samme efter droppet.
+Rettet i v0.74.0: kassen blev talt med, i det øjeblik den forlod rampen, og slettet. Nu følges den, til den rammer
+jorden, leveres der, hvor den lander (inden for 3 km af en egen base), og bliver liggende i 1 minut. Kast 4 kasser
+med faldskærm fra C-130J over en egen by: faldskærmene skal kunne ses hele vejen ned.
 
 ### P-702
 **FARP af 3 kasser**
@@ -1166,6 +1171,23 @@ med point. Ingen ekstra gunships, hvis du letter igen.
 
 Feedback: v0.55, 3. nov: ingen tropper at samle op til air assault.
 Rettet i v0.56.0: en helikopter på byens FARP-pads (1,5 km fra byen) var uden for byens troppezone på 600 m. Hver egen bys FARP-pads har nu sin egen CTLD-zone (tropper og kasser fra byen).
+
+### P-709
+**FARP-pladser: ud af byer og skove**
+`Status: IKKE TESTET` · Spillere: 0-1 (server + 1 pilot) · Kort: alle · Siden v0.74 · Offline: test_ext4
+
+1. Start missionen og vent 3 minutter. Se i dcs.log efter "DCC: FARP site …" (en linje per by og side) og
+   "DCC: FARP site survey done".
+2. Tjek at `Saved Games\DCS\DCC\farp_sites_<Map>.json` er skrevet.
+3. Flyv hen over en FARP, som loggen kalder god ("fine where it is"), og en den foreslår at flytte. Passer det?
+4. Sæt en F10-markør med teksten `FARP <by>` på en åben mark tæt på en egen by (fx en FARP i skov).
+5. Send filen og loggen til udvikleren. Efter næste build skal pads'ene stå på de nye pladser.
+
+**Forvent:** Linjerne nævner bygninger og hældning. Markøren giver beskeden "FARP spot for … noted". Filen har
+`"source": "mark"` for den markerede by. En markør over 6 km fra byen afvises. Træer kan scriptet ikke se, så FARP'er
+i skov skal markeres med hånden.
+
+Feedback: v0.72, 24. nov: FARP'erne står enten i en skov eller midt i en by, med meget lidt plads at manøvrere på.
 
 ## P-800 · Søkrig og hangarskibe
 

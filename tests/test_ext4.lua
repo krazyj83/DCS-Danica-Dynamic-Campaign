@@ -235,7 +235,7 @@ end
 for _, f in ipairs({ "dcc_persist", "dcc_dcs", "dcc_dcs_supply", "dcc_dcs_ops", "dcc_dcs_intel", "dcc_dcs_radar",
                      "dcc_dcs_world", "dcc_dcs_jtac", "dcc_dcs_public", "dcc_dcs_air", "dcc_dcs_ground",
                      "dcc_dcs_ext_air", "dcc_dcs_ext_ground", "dcc_dcs_ext2", "dcc_dcs_ext3", "dcc_dcs_ext4", "dcc_dcs_ext5",
-                     "dcc_dcs_armoury", "dcc_dcs_admin", "dcc_dcs_srs", "dcc_dcs_stats", "dcc_dcs_slots", "dcc_dcs_stock", "dcc_main" }) do
+                     "dcc_dcs_armoury", "dcc_dcs_admin", "dcc_dcs_srs", "dcc_dcs_stats", "dcc_dcs_slots", "dcc_dcs_stock", "dcc_dcs_farpsite", "dcc_main" }) do
   dofile(DCC_ROOT .. "/src/" .. f .. ".lua")
 end
 local errors = 0
@@ -980,10 +980,62 @@ MOCK.fire({ id = world.event.S_EVENT_PILOT_DEAD, initiator = nb4 })
 check("past the grace period: a death costs 10 points again", DCC.pilots:score(nbp.key) == s1 - 20, DCC.pilots:score(nbp.key) - s1)
 check("...and two within the hour ground him", B.groundedFor(nbp.key) > 0)
 
+print(" FARP sites: out of towns and woods (v0.74)")
+;(function()
+-- beta 24 Nov: FARP pads in the middle of a town or a forest, no room to manoeuvre. The pads are baked into the
+-- .miz blind; DCS rates them and finds a clear spot, players can mark one, and the result goes to a file for the build.
+local ft
+for _, id in ipairs(war.T.order) do
+  if war:canHaveFarp(id) and war.state.nodes[id].side == "blue" then ft = id; break end
+end
+local tp = B.nodePos[ft]
+MOCK.addFarp("DCC_FARP_" .. ft .. "_blue", tp.x, tp.z + 1500, 2)
+MOCK.addFarp("DCC_FARP_" .. ft .. "_blue_2", tp.x + 60, tp.z + 1500, 2)
+MOCK.addFarp("DCC_FARP_" .. ft .. "_red", tp.x, tp.z - 1500, 1)
+MOCK.addFarp("DCC_FARP_" .. ft .. "_red_2", tp.x + 60, tp.z - 1500, 1)
+for i = 1, 6 do MOCK.addBridge(tp.x + 30 + i * 25, tp.z + 1500 - i * 20) end   -- houses around BLUE's pads
+local fs = B.surveyFarpSite(ft, "blue")
+check("pads among buildings: not fine", fs and not fs.now.ok and fs.now.buildings >= 6, fs and fs.now.buildings)
+check("...a clear spot east of the town is suggested", fs.best ~= nil and fs.best.buildings == 0
+  and fs.best.z > tp.z and fs.best.lat ~= nil, fs.best and fs.best.buildings)
+check("open ground: RED's pads are fine where they are", B.surveyFarpSite(ft, "red").now.ok == true)
+local realH = land.getHeight
+land.getHeight = function(p) return (p.y > tp.z) and (p.y - tp.z) * 0.1 or 0 end   -- Vec2: y is east   -- a 10 % hillside east
+local steep = B.surveyFarpSite(ft, "blue")
+check("on a 10 % slope: no spot east of the town is usable", not steep.now.ok and steep.best == nil and steep.now.slope > 6,
+  steep.now.slope)
+land.getHeight = realH
+local realS = land.getSurfaceType
+land.getSurfaceType = function(p) return (p.y < tp.z - 1000) and land.SurfaceType.WATER or land.SurfaceType.LAND end
+check("in the water: not usable", B.surveyFarpSite(ft, "red").now.ok == false)
+land.getSurfaceType = realS
+B.surveyFarpSite(ft, "red")
+B.surveyFarpSite(ft, "blue")
+local out = B.writeFarpSites()
+check("the file: BLUE gets the survey's spot, RED keeps its own", out.sites[ft].blue.source == "survey"
+  and out.sites[ft].red.source == "now" and out.sites[ft].blue.was.buildings >= 6)
+-- a pilot marks a spot (he can see the trees, the script cannot)
+local mpos = { x = tp.x + 900, y = 0, z = tp.z + 2200 }
+MOCK.fire({ id = 25, coalition = 2, text = "FARP " .. war:nodeName(ft), pos = mpos, initiator = viper })
+check("F10 marker \"FARP <town>\": noted for BLUE", war.state.farpMarks and war.state.farpMarks[ft]
+  and war.state.farpMarks[ft].blue ~= nil and MOCK.texts[#MOCK.texts]:find("FARP spot for", 1, true) ~= nil,
+  MOCK.texts[#MOCK.texts])
+check("...the marked spot beats the survey's", B.writeFarpSites().sites[ft].blue.source == "mark")
+MOCK.fire({ id = 25, coalition = 2, text = "farp " .. ft, pos = { x = tp.x + 20000, y = 0, z = tp.z }, initiator = viper })
+check("a marker 20 km from the town is refused", MOCK.texts[#MOCK.texts]:find("km away", 1, true) ~= nil)
+MOCK.fire({ id = 25, coalition = 2, text = "FARP Atlantis", pos = mpos, initiator = viper })
+check("...and one for an unknown town", MOCK.texts[#MOCK.texts]:find("no town called", 1, true) ~= nil)
+local nMarks = 0
+for _ in pairs(war.state.farpMarks) do nMarks = nMarks + 1 end
+MOCK.fire({ id = 25, coalition = 2, text = "SAM here", pos = mpos, initiator = viper })
+check("ordinary markers are left alone", nMarks == 1)
+end)()
+
 print(" A day")
 viper.air = false
 for _ = 1, 288 do MOCK.advance(300) end
 check("no script errors", errors == 0, errors)
+check("v0.74: the FARP survey ran at mission start", B.farpSurveyDone == true)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
 DCC_EXIT_CODE = failed == 0 and 0 or 1

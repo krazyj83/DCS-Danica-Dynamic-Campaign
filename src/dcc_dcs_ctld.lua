@@ -206,6 +206,10 @@ local function isSupply(desc) return type(desc) == "table" and desc.dccSupply ==
 local function validPos(p) return type(p) == "table" and p.x and p.z and (math.abs(p.x) > 1000 or math.abs(p.z) > 1000) end
 function B.crateRealPos(crate, pos)
   if validPos(pos) then return pos end
+  -- v0.74: CTLD's own handle on the crate first (a DCS-native drop), then by name
+  local ds = crate and crate.dcsStatic
+  local dp = ds and ok(ds.isExist, ds) and ok(ds.getPoint, ds)
+  if validPos(dp) then return dp end
   local so = crate and crate.crateName and ok(StaticObject.getByName, crate.crateName)
   local sp = so and ok(so.getPoint, so)
   if validPos(sp) then return sp end
@@ -278,13 +282,53 @@ function B.ctldCrateDown(crate, pos)
   local farpBefore, supBefore = war:farpStock(node), ns.supply or 0
   war:deliverCrate(side, node, CC().supplyCrateSU)
   local mgr = CTLDCrateManager.getInstance()
-  ok(mgr.destroyCrate, mgr, crate.crateName)
+  if crate.fromParachute then
+    -- v0.74: a parachuted crate stays where it landed for a while (beta 24 Nov: the parachutes vanished at once)
+    local name = crate.crateName
+    timer.scheduleFunction(function() ok(mgr.destroyCrate, mgr, name) end, nil, timer.getTime() + (CC().dropKeepSec or 0))
+  else
+    ok(mgr.destroyCrate, mgr, crate.crateName)
+  end
   local what = deliveryText(war, node, farpBefore, supBefore)
   trigger.action.outTextForCoalition(coalOf(side), string.format("Supply crate delivered to %s: %s.",
     war:nodeName(node), what), 10)
   U.log("supply crate %s delivered to %s: %s", tostring(crate.crateName), node, what)
   B.afterDelivery(node)
   return true
+end
+
+-- v0.74: a crate is delivered once, whichever way it arrives (unloaded, CTLD's own touchdown and unpack, our watch)
+B.crateDone = B.crateDone or {}
+function B.crateDownOnce(crate, pos)
+  if not crate then return false end
+  if crate.crateName and B.crateDone[crate.crateName] then return true end
+  local r = B.ctldCrateDown(crate, pos)
+  if r and crate.crateName then B.crateDone[crate.crateName] = true end
+  return r
+end
+
+-- v0.74: a crate under its parachute: watched until it touches the ground (3 m), then delivered there. Lost if it
+-- is shot down; after dropWatchSec it counts wherever it is.
+function B.watchFallingCrate(crate)
+  local t0 = timer.getTime()
+  local function step()
+    if B.crateDone[crate.crateName] then return nil end
+    local p = B.crateRealPos(crate, nil)
+    local timeout = timer.getTime() - t0 > (CC().dropWatchSec or 180)
+    if p then
+      local agl = p.y - (ok(land.getHeight, { x = p.x, y = p.z }) or 0)
+      if agl <= 3 or timeout then
+        B.crateDownOnce(crate, p)
+        return nil
+      end
+    elseif timeout then
+      B.crateDownOnce(crate, nil)
+      return nil
+    end
+    return timer.getTime() + 1
+  end
+  timer.scheduleFunction(function() local s, e = pcall(step); if not s then U.log("ERROR crate watch: %s", tostring(e)) else return e end end,
+    nil, timer.getTime() + 1)
 end
 
 -- ===========================================================================
@@ -500,7 +544,8 @@ function B.ctldHook()
   CM.unpackCrate = function(self, crateName, unpacker)
     local crate = self.crates and self.crates[crateName]
     if crate and isSupply(crate.descriptor) then
-      if not B.ctldCrateDown(crate, crate.position) then
+      if B.crateDone[crateName] then return end
+      if not B.crateDownOnce(crate, crate.position) then
         say(unpacker, "Supply crates are delivered by unloading them at a friendly base.")
       end
       return
@@ -616,8 +661,16 @@ function B.ctldSubscribe()
   local function on(name, fn)
     ed:subscribe(name, function(ev) if B.war then local s, e = pcall(fn, ev); if not s then U.log("ERROR ctld %s: %s", name, tostring(e)) end end end)
   end
-  on("OnCrateUnloaded", function(ev) B.ctldCrateDown(ev.crate, ev.position) end)
-  on("OnCrateParachuteLanded", function(ev) B.ctldCrateDown(ev.crate, ev.position or (ev.crate and ev.crate.position)) end)
+  on("OnCrateUnloaded", function(ev)
+    -- v0.74: released in flight it is still falling - delivered where it lands, not where it left the ramp (beta
+    -- 24 Nov: the crate was taken at once and the parachute vanished in mid-air)
+    if ev.crate and (ev.crate.state == "falling" or ev.crate.fromParachute) and isSupply(ev.crate.descriptor) then
+      B.watchFallingCrate(ev.crate)
+    else
+      B.crateDownOnce(ev.crate, ev.position)
+    end
+  end)
+  on("OnCrateParachuteLanded", function(ev) B.crateDownOnce(ev.crate, ev.position or (ev.crate and ev.crate.position)) end)
   on("OnTroopsParachuteLanded", function(ev)
     local tg = ev.troops
     local pos = ev.positions and ev.positions[1]

@@ -191,19 +191,41 @@ def latlon_point(m, lat, lon):
     return mapping.Point.from_latlng(mapping.LatLng(lat, lon), m.terrain)
 
 
+def load_farp_sites(theater_name):
+    """v0.74: FARP spots from the in-DCS survey / players' F10 markers (Saved Games\\DCS\\DCC\\farp_sites_<Map>.json,
+    copied to theaters/farp_sites/). {} when there is no file: the pads go 1.5 km east / west of the town."""
+    path = os.path.join(ROOT, "theaters", "farp_sites", f"farp_sites_{theater_name}.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    sites = data.get("sites") or {}
+    used = sum(1 for e in sites.values() for v in e.values() if v.get("source") in ("mark", "survey"))
+    print(f"  FARP sites: {used} moved to clear spots ({os.path.basename(path)})")
+    return sites
+
+
 def build_farps(m, theater, catalog, cjtf, armoury="warehouse"):
     """Invisible FARPs per town (FARP_PADS pads per coalition) with dynamic spawn and
     an EMPTY helicopter stock. The engine stocks the owner's FARP (helicopters and
     weapons) while it is open, and empties it when the town is lost. Fuel is set
     here: config world.farpFuel tons at every pad (v0.44)."""
     fuel = load_config()["world"]["farpFuel"]
+    sites = load_farp_sites(theater["name"])
     made = 0
     for node in theater["nodes"]:
         if node.get("kind") != "town":
             continue
         base = latlon_point(m, node["lat"], node["lon"])
         for i, side in enumerate(("blue", "red")):
-            centre = base.point_from_heading(90 + i * 180, 1500)
+            site = (sites.get(node["id"]) or {}).get(side)
+            if site and site.get("source") in ("mark", "survey"):
+                # v0.74: a clear spot DCS found (or a pilot marked) - the middle of the pads, so the first pad
+                # stands south of it (the engine's B.farpPadCentre counts the same way)
+                mid = latlon_point(m, site["lat"], site["lon"])
+                centre = mid.point_from_heading(180, (FARP_PADS - 1) * 30)
+            else:
+                centre = base.point_from_heading(90 + i * 180, 1500)
             # FARP_PADS helipads side by side (v0.38: one invisible pad = one helicopter at a time)
             for k in range(1, FARP_PADS + 1):
                 pos = centre.point_from_heading(0, (k - 1) * 60)

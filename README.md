@@ -417,7 +417,7 @@ the VEAF team), started and configured by the engine. Every helicopter type CTLD
 | --- | --- |
 | Every own base is a CTLD **pickup and logistic zone** (1.5 km round an airbase, 600 m round a town, and 300 m round the town's own **FARP pads**, v0.56) | Captured base: its zones change sides |
 | **Request a crate** at a base — supply crates also straight from **F10 → Missions → Supply crate (10 SU)** (v0.37) | The base pays **10 SU per crate**; a dry base says no |
-| **Supply crate** unloaded (or para-dropped) within 3 km of an own base | **+10 SU** there (a town's FARP first, until it is full), completes LOGISTICS, builds towards a FARP. The message says where it went — e.g. *Supply crate delivered to Khashuri: FARP full (40/40), +10 SU to the base (85/120)* — and the F10 map and the base's shelves update at once (v0.63) |
+| **Supply crate** unloaded (or para-dropped) within 3 km of an own base | **+10 SU** there (a town's FARP first, until it is full), completes LOGISTICS, builds towards a FARP. The message says where it went — e.g. *Supply crate delivered to Khashuri: FARP full (40/40), +10 SU to the base (85/120)* — and the F10 map and the base's shelves update at once (v0.63). A para-dropped crate counts where it **lands**, and stays on the ground for a minute (v0.74) |
 | **Load troops** at a base | **1 platoon per 10 soldiers** leaves the garrison (never the last one) |
 | Troops unloaded at an own base | They join that garrison |
 | Troops unloaded at an **enemy** base | **Air assault**: they attack it at once |
@@ -569,6 +569,14 @@ below half a **FARPSUP** mission asks for crates (a FARP kit refills it complete
 yours but has no spawns and empty shelves until someone brings supply. A captured town loses its FARP —
 FARP towns are captured like any other base. Behind the scenes each town has two invisible FARPs in the
 mission (one per side) with empty stock; the engine stocks the right one.
+
+**Where the pads stand (v0.74).** By default 1.5 km east (BLUE) or west (RED) of the town — which can be in the
+town or a forest. Two minutes after mission start DCS rates every FARP spot (buildings within 250 m, slope, water,
+roads) and looks for a clear, flat spot 1.5–4.5 km out on the same side; dcs.log says which are fine and suggests
+better ones. A pilot can mark a spot himself: an **F10 marker with the text `FARP <town>`** within 6 km of the town
+(a script cannot see trees — you can). Both go to `Saved Games\DCS\DCC\farp_sites_<Map>.json`; copy that file
+to `theaters/farp_sites/` in the repository and rebuild the missions, and the pads are built there. The pads
+cannot move while a mission runs.
 
 ## Combined Arms, QRA, engineers and server load
 
@@ -1041,6 +1049,8 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `supply.startSU` | 50 | Every base starts the war with at least this much supply (depots 150) (v0.38) |
 | `supply.airMinStock` | 2 | Never fewer of any own type at an own airbase (v0.38) |
 | `world.farpPads` | 2 | Helipads per FARP (must match `FARP_PADS` in make_mission.py) (v0.38) |
+| `world.farpSurvey` | buildings 250 m, slope 6 m, rings 1.5–4.5 km | FARP site survey at mission start and `FARP <town>` markers; output `farp_sites_<Map>.json` (v0.74) |
+| `ctld.dropKeepSec` / `dropWatchSec` | 60 s / 180 s | A parachuted crate stays on the ground this long after delivery / is watched this long for its touchdown (v0.74) |
 | `world.farpHelos` / `farpWeapons` / `farpFuel` | 10, 50, 1000 | Per FARP pad: helicopters of each own type, each weapon on the shelf, fuel in tons (fuel is baked into the mission) (v0.44) |
 | `world.farpWeaponMatch` | Hellfire, APKWS, Hydra, Stinger, door guns, Russian / French helicopter weapons | Parts of DCS weapon names a FARP stocks; everything else only at airbases (v0.45) |
 | `world.farpAtStart` | true | Every held town starts as a stocked FARP (v0.44) |

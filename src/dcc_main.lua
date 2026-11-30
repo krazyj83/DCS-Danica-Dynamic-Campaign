@@ -242,6 +242,10 @@ function DCC.start()
     end, nil, timer.getTime() + 6)
   end
 
+  if DCC.dcs.startFarpSurvey then     -- v0.74: FARP pads in towns and woods - rate them, suggest better spots
+    safe("farpSurvey", DCC.dcs.startFarpSurvey)()
+  end
+
   if DCC.dcs.runSelfCheck then        -- v0.47: what beta tests kept tripping over, in dcs.log
     timer.scheduleFunction(function()
       safe("selfCheck", DCC.dcs.runSelfCheck)()

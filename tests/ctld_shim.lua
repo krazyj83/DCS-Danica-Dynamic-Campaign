@@ -40,7 +40,7 @@ coalition.getCountryCoalition = coalition.getCountryCoalition or function(c)
   return c == 80 and 2 or (c == 81 and 1 or 0)
 end
 local StaticMT = MOCK.StaticMT
-StaticMT.getPoint = StaticMT.getPoint or function(self) return { x = self.x, y = 0, z = self.z } end
+StaticMT.getPoint = StaticMT.getPoint or function(self) return { x = self.x, y = self.y or 0, z = self.z } end
 StaticMT.getPosition = StaticMT.getPosition or function(self)
   return { p = self:getPoint(), x = { x = 1, y = 0, z = 0 }, y = { x = 0, y = 1, z = 0 }, z = { x = 0, y = 0, z = 1 } }
 end
