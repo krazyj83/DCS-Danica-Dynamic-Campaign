@@ -472,7 +472,8 @@ function B.buildMenu(p)
     local sub = missionCommands.addSubMenuForGroup(p.gid, string.format("Join a flight (%d)", #joinable), root)
     for i, m in ipairs(joinable) do
       if i <= 10 then
-        missionCommands.addCommandForGroup(p.gid, m.type .. ": " .. m.label .. B.teamText(m, 2), sub, B.takeMission,
+        missionCommands.addCommandForGroup(p.gid, m.type .. ": " .. m.label .. (B.diffTag and B.diffTag(p, m) or "")
+          .. B.teamText(m, 2), sub, B.takeMission,
           { unit = p.unit, mid = m.id })
       end
     end
@@ -489,7 +490,8 @@ function B.buildMenu(p)
       if k <= 10 then
         local mark = (p.mission == m.id) and "> " or ""
         local far = m._nm and string.format(" (%d nm)", m._nm) or ""
-        missionCommands.addCommandForGroup(p.gid, mark .. m.type .. ": " .. m.label .. far .. B.teamText(m, 2), sub,
+        missionCommands.addCommandForGroup(p.gid, mark .. m.type .. ": " .. m.label .. far
+          .. (B.diffTag and B.diffTag(p, m) or "") .. B.teamText(m, 2), sub,
           B.takeMission, { unit = p.unit, mid = m.id })
       end
     end

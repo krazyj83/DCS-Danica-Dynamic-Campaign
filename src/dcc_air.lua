@@ -352,3 +352,82 @@ function War:missionOutcome(m, events)
   end
   return baseOutcomeLift(self, m, events)
 end
+
+-- ---------------------------------------------------------------------------
+-- v0.77: Retaliation (players: RED should hit back, not only defend). Every ground loss a player inflicts on a
+-- side gives that side a grudge against the base the player flew from (his own side's base: airfield or FARP). The
+-- grudge halves every halfLifeH hours; at threshold the side sends its next strike package there - the FARP, the
+-- runway (closed as by 6000 lb) or the stores - and the grudge starts again.
+-- ---------------------------------------------------------------------------
+local function RT(self) return A(self).retaliation or {} end
+
+function War:grudgeOf(side, id)
+  local g = self.state.grudge and self.state.grudge[side] and self.state.grudge[side][id]
+  if not g then return 0 end
+  local half = (RT(self).halfLifeH or 3) * 3600 / self.cfg.tickSeconds
+  return g.pts * 0.5 ^ ((self.state.tick - g.tick) / half)
+end
+
+-- side: the side that was hurt; id: the enemy base the attacker flew from; what: convoy / ground / sam / structure.
+function War:addGrudge(side, id, what)
+  local c = RT(self)
+  if c.enabled == false or not (c.sides or {})[side] then return end
+  local ns = id and self.state.nodes[id]
+  if not ns or ns.side ~= U.otherSide(side) then return end
+  local pts = (c.points or {})[what] or 0
+  if pts <= 0 then return end
+  self.state.grudge = self.state.grudge or {}
+  self.state.grudge[side] = self.state.grudge[side] or {}
+  self.state.grudge[side][id] = { pts = self:grudgeOf(side, id) + pts, tick = self.state.tick }
+end
+
+-- The enemy base the side most wants to hit back at (grudge at threshold and still the enemy's), or nil.
+function War:retaliationTarget(side)
+  local c = RT(self)
+  if c.enabled == false or not (c.sides or {})[side] then return nil end
+  local best, bestPts
+  for _, id in ipairs(self.T.order) do
+    local pts = self:grudgeOf(side, id)
+    if pts >= (c.threshold or 3) and self.state.nodes[id].side == U.otherSide(side)
+       and (not bestPts or pts > bestPts) then best, bestPts = id, pts end
+  end
+  if not best then return nil end
+  local tn, ns = self.T.nodes[best], self.state.nodes[best]
+  local kind = "infra"
+  if self.farpAt and self:farpAt(best) then kind = "farp"
+  elseif tn.kind == "airbase" and not (self.runwayClosed and self:runwayClosed(best)) then kind = "runway"
+  elseif not (ns.infra and self:infraLost(best) < ns.infra.total) then return nil end
+  return { node = best, kind = kind, retaliation = true }
+end
+
+local basePick = War.pickStrikeTarget
+function War:pickStrikeTarget(side)
+  return self:retaliationTarget(side) or basePick(self, side)
+end
+
+local baseLaunched = War.packageLaunched
+function War:packageLaunched(side, kind, target, from)
+  local pk = baseLaunched(self, side, kind, target, from)
+  if pk and type(target) == "table" and target.retaliation then
+    self.state.grudge[side][target.node] = nil
+    self:log("retaliation", side, string.format("%s sends a strike package against %s (%s) - the base the raiders fly from",
+      side:upper(), self:nodeName(target.node), target.kind == "farp" and "FARP" or target.kind), { node = target.node })
+  end
+  return pk
+end
+
+local baseArrivedR = War.packageArrived
+function War:packageArrived(id)
+  local pk = self.state.packages[id]
+  if pk and pk.status == "inbound" and type(pk.target) == "table" and pk.target.kind == "runway" then
+    pk.status, pk.ended = "hit", self.state.tick
+    local node = pk.target.node
+    if self.state.nodes[node].side ~= pk.side and self.runwayHit then
+      self:runwayHit(node, self.cfg.ext.runwayLb)
+      self:log("strike_hit", pk.side, string.format("%s strike package cratered the runway at %s", pk.side:upper(),
+        self:nodeName(node)), { node = node })
+    end
+    return
+  end
+  return baseArrivedR(self, id)
+end

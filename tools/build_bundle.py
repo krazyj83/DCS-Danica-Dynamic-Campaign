@@ -60,6 +60,7 @@ ENGINE = [
     "src/dcc_dcs_slots.lua",
     "src/dcc_dcs_stock.lua",
     "src/dcc_dcs_farpsite.lua",
+    "src/dcc_dcs_ext6.lua",
     "src/dcc_main.lua",
 ]
 

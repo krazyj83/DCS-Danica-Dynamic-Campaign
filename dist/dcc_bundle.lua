@@ -1,4 +1,4 @@
--- Danica Dynamic Campaign bundle 0.76.0 (generated - edit the sources, not this file)
+-- Danica Dynamic Campaign bundle 0.77.0 (generated - edit the sources, not this file)
 
 -- >>> src/dcc_config.lua
 do
@@ -12,7 +12,7 @@ do
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.76.0",
+  version         = "0.77.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -128,6 +128,10 @@ DCC.config = {
     hubSupplyBelow  = 0.7,    -- local supply runs go to own bases below this share of their cap
     capMinutes      = 20,     -- CAP: time on station that completes the mission
     capRadiusKm     = 40,
+    -- v0.77 (new pilots lost a lot): [E]/[M]/[H] on the board and the known threats in the briefing - from what the
+    -- side knows (contacts), not the truth. HARD: a known SAM site within samKm; MEDIUM: over enemy ground, or
+    -- known vehicles / MANPADS / artillery within groundKm; EASY: neither.
+    difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3 },
     reconRadiusKm   = 8,      -- recon: overfly within this distance...
     reconMaxAglM    = 4500,   -- ...below this height
     escortRadiusKm  = 15,     -- escort: stay this close to the transport...
@@ -284,6 +288,14 @@ DCC.config = {
     -- aircraft nearest it (players or AI, at most maxKm behind the enemy's front-line bases), engages anything in
     -- the air within engageKm, and comes home after lifeSec. Another one cooldownMin after the last one ends.
     sweep             = { pairs = { blue = 0, red = 1 }, cooldownMin = 20, lifeSec = 2400, maxKm = 80, engageKm = 80 },
+    -- v0.77 (players: RED should hit back): ground losses a player inflicts give the hurt side a grudge against the
+    -- base he flew from; at threshold its next strike package goes there (FARP, runway or stores). Halves every
+    -- halfLifeH hours. Per kill: convoy truck, other ground unit, SAM/EWR unit, structure.
+    -- v0.77: damaged AI aircraft (below lifeShare) with no player within unseenKm are removed (a damaged AI heading
+    -- home is where DCS crashed, 15 Nov); the player who hit it within creditMin minutes gets the kill.
+    damagedAi         = { enabled = true, lifeShare = 0.6, unseenKm = 15, creditMin = 15 },
+    retaliation       = { enabled = true, sides = { red = true, blue = false }, threshold = 6, halfLifeH = 3,
+                          points = { convoy = 1, ground = 0.5, sam = 2, structure = 1 }, launchMin = 10 },
     creditOnLanding   = true,   -- mission points count once the pilot lands at a friendly base
     cooldownDeaths    = 2,      -- pilot deaths...
     cooldownWindowMin = 60,     -- ...within this many minutes...
@@ -293,6 +305,9 @@ DCC.config = {
 
   -- Ground war additions
   ground = {
+    armourVsAirPct = 40,       -- v0.77: tanks / IFVs / APCs fire at aircraft only within this % of their weapons'
+                               --   range (DCS option AC_ENGAGEMENT_RANGE_RESTRICTION; AAA and SAMs keep 100 %) -
+                               --   helicopters were lost mostly to armour. 100 = off
     batteries      = 2,      -- artillery batteries per side
     artyFactor     = 1.3,    -- a supporting battery makes the enemy lose 30 % more per round
     batteryRebuildTicks = 72, batteryRebuildCost = 30,
@@ -4601,6 +4616,85 @@ function War:missionOutcome(m, events)
   return baseOutcomeLift(self, m, events)
 end
 
+-- ---------------------------------------------------------------------------
+-- v0.77: Retaliation (players: RED should hit back, not only defend). Every ground loss a player inflicts on a
+-- side gives that side a grudge against the base the player flew from (his own side's base: airfield or FARP). The
+-- grudge halves every halfLifeH hours; at threshold the side sends its next strike package there - the FARP, the
+-- runway (closed as by 6000 lb) or the stores - and the grudge starts again.
+-- ---------------------------------------------------------------------------
+local function RT(self) return A(self).retaliation or {} end
+
+function War:grudgeOf(side, id)
+  local g = self.state.grudge and self.state.grudge[side] and self.state.grudge[side][id]
+  if not g then return 0 end
+  local half = (RT(self).halfLifeH or 3) * 3600 / self.cfg.tickSeconds
+  return g.pts * 0.5 ^ ((self.state.tick - g.tick) / half)
+end
+
+-- side: the side that was hurt; id: the enemy base the attacker flew from; what: convoy / ground / sam / structure.
+function War:addGrudge(side, id, what)
+  local c = RT(self)
+  if c.enabled == false or not (c.sides or {})[side] then return end
+  local ns = id and self.state.nodes[id]
+  if not ns or ns.side ~= U.otherSide(side) then return end
+  local pts = (c.points or {})[what] or 0
+  if pts <= 0 then return end
+  self.state.grudge = self.state.grudge or {}
+  self.state.grudge[side] = self.state.grudge[side] or {}
+  self.state.grudge[side][id] = { pts = self:grudgeOf(side, id) + pts, tick = self.state.tick }
+end
+
+-- The enemy base the side most wants to hit back at (grudge at threshold and still the enemy's), or nil.
+function War:retaliationTarget(side)
+  local c = RT(self)
+  if c.enabled == false or not (c.sides or {})[side] then return nil end
+  local best, bestPts
+  for _, id in ipairs(self.T.order) do
+    local pts = self:grudgeOf(side, id)
+    if pts >= (c.threshold or 3) and self.state.nodes[id].side == U.otherSide(side)
+       and (not bestPts or pts > bestPts) then best, bestPts = id, pts end
+  end
+  if not best then return nil end
+  local tn, ns = self.T.nodes[best], self.state.nodes[best]
+  local kind = "infra"
+  if self.farpAt and self:farpAt(best) then kind = "farp"
+  elseif tn.kind == "airbase" and not (self.runwayClosed and self:runwayClosed(best)) then kind = "runway"
+  elseif not (ns.infra and self:infraLost(best) < ns.infra.total) then return nil end
+  return { node = best, kind = kind, retaliation = true }
+end
+
+local basePick = War.pickStrikeTarget
+function War:pickStrikeTarget(side)
+  return self:retaliationTarget(side) or basePick(self, side)
+end
+
+local baseLaunched = War.packageLaunched
+function War:packageLaunched(side, kind, target, from)
+  local pk = baseLaunched(self, side, kind, target, from)
+  if pk and type(target) == "table" and target.retaliation then
+    self.state.grudge[side][target.node] = nil
+    self:log("retaliation", side, string.format("%s sends a strike package against %s (%s) - the base the raiders fly from",
+      side:upper(), self:nodeName(target.node), target.kind == "farp" and "FARP" or target.kind), { node = target.node })
+  end
+  return pk
+end
+
+local baseArrivedR = War.packageArrived
+function War:packageArrived(id)
+  local pk = self.state.packages[id]
+  if pk and pk.status == "inbound" and type(pk.target) == "table" and pk.target.kind == "runway" then
+    pk.status, pk.ended = "hit", self.state.tick
+    local node = pk.target.node
+    if self.state.nodes[node].side ~= pk.side and self.runwayHit then
+      self:runwayHit(node, self.cfg.ext.runwayLb)
+      self:log("strike_hit", pk.side, string.format("%s strike package cratered the runway at %s", pk.side:upper(),
+        self:nodeName(node)), { node = node })
+    end
+    return
+  end
+  return baseArrivedR(self, id)
+end
+
 end
 
 -- >>> src/dcc_ground.lua
@@ -8845,7 +8939,8 @@ function B.buildMenu(p)
     local sub = missionCommands.addSubMenuForGroup(p.gid, string.format("Join a flight (%d)", #joinable), root)
     for i, m in ipairs(joinable) do
       if i <= 10 then
-        missionCommands.addCommandForGroup(p.gid, m.type .. ": " .. m.label .. B.teamText(m, 2), sub, B.takeMission,
+        missionCommands.addCommandForGroup(p.gid, m.type .. ": " .. m.label .. (B.diffTag and B.diffTag(p, m) or "")
+          .. B.teamText(m, 2), sub, B.takeMission,
           { unit = p.unit, mid = m.id })
       end
     end
@@ -8862,7 +8957,8 @@ function B.buildMenu(p)
       if k <= 10 then
         local mark = (p.mission == m.id) and "> " or ""
         local far = m._nm and string.format(" (%d nm)", m._nm) or ""
-        missionCommands.addCommandForGroup(p.gid, mark .. m.type .. ": " .. m.label .. far .. B.teamText(m, 2), sub,
+        missionCommands.addCommandForGroup(p.gid, mark .. m.type .. ": " .. m.label .. far
+          .. (B.diffTag and B.diffTag(p, m) or "") .. B.teamText(m, 2), sub,
           B.takeMission, { unit = p.unit, mid = m.id })
       end
     end
@@ -18372,6 +18468,46 @@ function B.init(war, theater, catalog)
   B.removed, B.slotSweepAt, B.runwayKey, B.lastHit = {}, nil, nil, {}
 end
 
+-- v0.77 (players: base status before take-off - the kneeboard is baked into the .miz and cannot change while the
+-- mission runs, so it comes as a message at spawn and in Campaign status instead).
+function B.baseStatusLine(id)
+  local level, what = B.baseStatus(id)
+  if level == 0 then return "OK" end
+  return table.concat(what, ", ")
+end
+
+local baseReg3 = B.registerPlayer
+function B.registerPlayer(u)
+  local p = baseReg3(u)
+  if p and p.gid and not p.ground and p.home and B.war.state.nodes[p.home]
+      and B.war.state.nodes[p.home].side == p.side then
+    local war, bad = B.war, 0
+    for _, id in ipairs(war.T.order) do
+      if war.state.nodes[id].side == p.side and B.baseStatus(id) > 0 then bad = bad + 1 end
+    end
+    pcall(trigger.action.outTextForGroup, p.gid, string.format("BASE STATUS - %s: %s%s", war:nodeName(p.home),
+      B.baseStatusLine(p.home), bad > 0 and string.format("  (%d of your bases have problems: F10 > Campaign status)", bad)
+      or ""), 20)
+  end
+  return p
+end
+
+local baseStatusLines2 = B.opsStatusLines
+function B.opsStatusLines(side)
+  local lines = baseStatusLines2(side)
+  local war, bad = B.war, {}
+  for _, id in ipairs(war.T.order) do
+    if war.state.nodes[id].side == side then
+      local level = B.baseStatus(id)
+      if level > 0 then
+        bad[#bad + 1] = string.format("%s%s (%s)", level == 2 and "!! " or "", war:nodeName(id), B.baseStatusLine(id))
+      end
+    end
+  end
+  lines[#lines + 1] = #bad > 0 and ("Bases with problems: " .. table.concat(bad, "; ")) or "Bases with problems: none"
+  return lines
+end
+
 end
 
 -- >>> src/dcc_dcs_stock.lua
@@ -18812,6 +18948,284 @@ function B.onOpsEvent(e)
     local s, r = pcall(B.farpMark, e.text, e.pos, side, by)
     if not s then U.log("ERROR FARP marker: %s", tostring(r)) end
   end
+end
+
+end
+
+-- >>> src/dcc_dcs_ext6.lua
+do
+-- ============================================================================
+-- Danica Dynamic Campaign - v0.77 bridge additions (team requests 6 Dec)
+-- Loads after dcc_dcs_farpsite.lua (last of the bridge).
+-- ----------------------------------------------------------------------------
+--   1. Mission difficulty and threats: EASY / MEDIUM / HARD on the mission board, and the threats your side knows
+--      of near the target in the briefing (new pilots lost a lot; helicopters mostly to armour).
+--   2. Retaliation: player kills give the hurt side a grudge against the base the player flew from; at threshold
+--      its next strike package goes there (model: dcc_air.lua). The target side is warned.
+--   3. Damaged AI aircraft out of everyone's sight are removed (a damaged AI turning home is where DCS crashed,
+--      15 Nov: wSimCalendar / "ai abort mission"); the player who damaged it gets the kill.
+--   4. Tanks and IFVs hold their guns against aircraft until they are closer (ground.armourVsAirPct): helicopters
+--      were lost mostly to armour.
+-- ============================================================================
+
+local B, U = DCC.dcs, DCC.util
+
+local function ok(f, ...)
+  local s, r = pcall(f, ...)
+  if s then return r end
+  return nil
+end
+local function alive(u) return u ~= nil and ok(u.isExist, u) == true and (ok(u.getLife, u) or 0) >= 1 end
+local function dist2D(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
+local function MC() return DCC.config.missions.difficulty or {} end
+
+-- ===========================================================================
+-- 1. Difficulty and threats (from what the side knows - fog of war - not from the truth)
+-- ===========================================================================
+local KIND_TEXT = { garrison = "vehicles", move = "column", arty = "artillery", popup = "MANPADS / mobile SAM",
+                    sam = "SAM site", ewr = "radar", scud = "SCUD launcher" }
+
+local function compass(dx, dz)
+  local brg = (math.deg(math.atan2(dz, dx)) + 360) % 360
+  local names = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+  return names[math.floor((brg + 22.5) / 45) % 8 + 1]
+end
+
+-- The threats side knows of near pos: { { kind, km, text, sam } }, nearest first.
+function B.missionThreats(side, pos)
+  local war, c, out = B.war, MC(), {}
+  local samKm, gndKm = c.samKm or 25, c.groundKm or 8
+  for key, ct in pairs(war.state.contacts[side] or {}) do
+    local kind = ct.kind
+    local within = (kind == "sam") and samKm or ((kind == "garrison" or kind == "move" or kind == "arty"
+      or kind == "popup") and gndKm or nil)
+    local cp = within and B.contactPos and B.contactPos(ct)
+    if cp then
+      local d = dist2D(cp, pos)
+      if d <= within * 1000 then
+        local age = war:isFresh(side, key) and "" or " (stale)"
+        local what = (kind == "garrison" or kind == "move") and (ct.label or KIND_TEXT[kind]) or KIND_TEXT[kind]
+        local txt = d < 1000 and string.format("%s at the target%s", what, age)
+          or string.format("%s %d km %s of the target%s", what, math.floor(d / 1000 + 0.5), compass(cp.x - pos.x, cp.z - pos.z), age)
+        out[#out + 1] = { kind = kind, km = d / 1000, text = txt, sam = kind == "sam" }
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.km < b.km end)
+  return out
+end
+
+-- "EASY" / "MEDIUM" / "HARD" and why. HARD: a known SAM site within samKm. MEDIUM: over enemy ground, or known
+-- vehicles / MANPADS near the target. EASY: neither.
+function B.missionDifficulty(side, m)
+  local pos = B.missionPos(m)
+  if not pos then return nil end
+  local threats = B.missionThreats(side, pos)
+  for _, t in ipairs(threats) do
+    if t.sam then return "HARD", t.text, threats end
+  end
+  local near = B.nearestNodeOf and B.nearestNodeOf(pos)
+  if #threats > 0 then return "MEDIUM", threats[1].text, threats end
+  if near and B.war.state.nodes[near].side == U.otherSide(side) then
+    return "MEDIUM", "over enemy ground near " .. B.war:nodeName(near), threats
+  end
+  return "EASY", "behind your lines, no threats known nearby", threats
+end
+
+-- " [E]" etc. for the mission board menus.
+function B.diffTag(p, m)
+  if MC().enabled == false or not p then return "" end
+  local s, d = pcall(B.missionDifficulty, p.side, m)
+  if not s or not d then return "" end
+  return " [" .. d:sub(1, 1) .. "]"
+end
+
+local baseBrief = B.brief
+function B.brief(p, m)
+  if MC().enabled ~= false and p and m then
+    local s, d, why, threats = pcall(B.missionDifficulty, p.side, m)
+    if s and d then
+      local lines = { string.format("Difficulty: %s - %s", d, why) }
+      local shown = 0
+      for _, t in ipairs(threats or {}) do
+        if shown < (MC().maxThreats or 3) then
+          lines[#lines + 1] = "THREAT: " .. t.text
+          shown = shown + 1
+        end
+      end
+      if p.heli and shown > 0 then
+        lines[#lines + 1] = "Helicopters: stay out of gun range of vehicles - tanks and IFVs shoot at helicopters within about 2-3 km."
+      end
+      if B.rookieLeft and B.rookieLeft(p.key) > 0 and d == "HARD" then
+        lines[#lines + 1] = "ROOKIE: this one is HARD. An EASY mission ([E] on the board) is a better start."
+      end
+      pcall(trigger.action.outTextForGroup, p.gid, table.concat(lines, "\n"), 30)
+    end
+  end
+  return baseBrief(p, m)
+end
+
+-- ===========================================================================
+-- 2. Retaliation: grudge from player kills, prompt launch, warning to the target side
+-- ===========================================================================
+local function RT() return DCC.config.air.retaliation or {} end
+
+local baseKill = B.onKill
+function B.onKill(e)
+  baseKill(e)
+  local shooter, tgt = e.initiator, e.target
+  local name = shooter and ok(shooter.getPlayerName, shooter)
+  if not name or not tgt then return end
+  local p = B.players[ok(shooter.getName, shooter) or ""]
+  if not p or not p.home then return end
+  local tname = tostring(ok(tgt.getName, tgt) or "")
+  if not tname:find("^DCC_") then return end
+  local what
+  if ok(Object.getCategory, tgt) == Object.Category.STATIC then what = "structure"
+  else
+    local d = ok(tgt.getDesc, tgt)
+    if d and (d.category == Unit.Category.AIRPLANE or d.category == Unit.Category.HELICOPTER) then return end
+    if tname:find("^DCC_[ca]%d") then what = "convoy"
+    elseif tname:find("^DCC_SAM") or tname:find("^DCC_EWR") then what = "sam"
+    else what = "ground" end
+  end
+  local victim = ok(tgt.getCoalition, tgt)
+  local vside = (victim == coalition.side.RED and "red") or (victim == coalition.side.BLUE and "blue") or nil
+  if vside and vside ~= p.side then B.war:addGrudge(vside, p.home, what) end
+end
+
+-- At threshold the strike goes up soon (launchMin), not at the next random package.
+B.retalNext = B.retalNext or {}
+local basePlanPackages = B.planPackages
+function B.planPackages()
+  basePlanPackages()
+  local war = B.war
+  if #B.playerPositions() == 0 or not war:aiAttackAllowed() then return end
+  for _, side in ipairs({ "blue", "red" }) do
+    local t = war:retaliationTarget(side)
+    if t and timer.getTime() >= (B.retalNext[side] or 0) then
+      B.retalNext[side] = timer.getTime() + (RT().launchMin or 10) * 60
+      B.launchStrike(side)
+    end
+  end
+end
+
+local baseLaunchStrike = B.launchStrike
+function B.launchStrike(side)
+  local pk = baseLaunchStrike(side)
+  if pk and type(pk.target) == "table" and pk.target.retaliation then
+    local enemy = U.otherSide(side)
+    pcall(trigger.action.outTextForCoalition, B.COAL[enemy], string.format(
+      "INTEL: %s is sending a strike package against %s - the base your raids fly from. Intercept it (Mission board > INTERCEPT).",
+      side:upper(), B.war:nodeName(pk.target.node)), 20)
+    U.log("retaliation: %s strike package against %s (%s)", side, pk.target.node, pk.target.kind)
+  end
+  return pk
+end
+
+-- ===========================================================================
+-- 3. Damaged AI aircraft, out of sight, are removed; the player who hit it gets the kill
+-- ===========================================================================
+local function DC() return DCC.config.air.damagedAi or {} end
+B.aiHitBy = B.aiHitBy or {}
+
+local baseOps = B.onOpsEvent
+function B.onOpsEvent(e)
+  if baseOps then baseOps(e) end
+  if e.id ~= world.event.S_EVENT_HIT then return end
+  local shooter, tgt = e.initiator, e.target
+  local pname = shooter and ok(shooter.getPlayerName, shooter)
+  local tname = tgt and ok(tgt.getName, tgt)
+  if not pname or not tname then return end
+  local p = B.players[ok(shooter.getName, shooter) or ""]
+  B.aiHitBy[tname] = { name = pname, key = p and p.key or (B.playerKey and B.playerKey(pname)), gid = p and p.gid,
+                       t = timer.getTime() }
+end
+
+function B.sweepDamagedAi()
+  local c = DC()
+  if c.enabled == false then return 0 end
+  local players = B.playerPositions()
+  local removed = 0
+  for gname, s in pairs(B.sorties) do
+    local g = ok(Group.getByName, gname)
+    for _, u in ipairs((g and ok(g.getUnits, g)) or {}) do
+      local life, life0 = ok(u.getLife, u), ok(u.getLife0, u)
+      if alive(u) and life and life0 and life0 > 0 and life / life0 < (c.lifeShare or 0.6) then
+        local up, seen = ok(u.getPoint, u), false
+        for _, pp in ipairs(players) do
+          if up and dist2D(up, pp) < (c.unseenKm or 15) * 1000 then seen = true; break end
+        end
+        if up and not seen then
+          local uname = ok(u.getName, u)
+          local typ = ok(u.getTypeName, u) or "aircraft"
+          local hit = B.aiHitBy[uname or ""]
+          ok(u.destroy, u)
+          removed = removed + 1
+          U.log("damaged AI %s (%s, %s side) removed out of sight (%.0f %% life)%s", tostring(uname), typ, s.side,
+            life / life0 * 100, hit and (" - kill to " .. hit.name) or "")
+          if hit and timer.getTime() - hit.t <= (c.creditMin or 15) * 60 then
+            if hit.key then DCC.pilots:add(hit.key, "kills_air", 1, hit.name) end
+            if hit.gid then
+              pcall(trigger.action.outTextForGroup, hit.gid, string.format(
+                "SPLASH: the %s you damaged went down on its way home. Kill credited.", typ), 15)
+            end
+          end
+          if uname then B.aiHitBy[uname] = nil end
+        end
+      end
+    end
+  end
+  if removed > 0 then B.pollSorties() end    -- counted as lost aircraft at once
+  return removed
+end
+
+local baseOpsPoll = B.opsPoll
+function B.opsPoll()
+  baseOpsPoll()
+  local s, err = pcall(B.sweepDamagedAi)
+  if not s then U.log("ERROR damaged AI sweep: %s", tostring(err)) end
+end
+
+-- ===========================================================================
+-- 4. Tanks and IFVs: hold fire on aircraft until they are closer
+-- ===========================================================================
+local function GC() return DCC.config.ground or {} end
+B.armourOptionMissing = nil
+
+function B.restrictArmourVsAir(gname)
+  local pct = GC().armourVsAirPct
+  if not pct or pct >= 100 then return false end
+  local id = AI and AI.Option and AI.Option.Ground and AI.Option.Ground.id
+    and AI.Option.Ground.id.AC_ENGAGEMENT_RANGE_RESTRICTION
+  if not id then
+    if not B.armourOptionMissing then
+      B.armourOptionMissing = true
+      U.log("armour vs air: this DCS has no AC_ENGAGEMENT_RANGE_RESTRICTION option - skipped")
+    end
+    return false
+  end
+  local g = ok(Group.getByName, gname)
+  if not g then return false end
+  local armour = false
+  for _, u in ipairs(ok(g.getUnits, g) or {}) do
+    if ok(u.hasAttribute, u, "Air Defence") then return false end      -- AAA / SAM keep their full range
+    if ok(u.hasAttribute, u, "Tanks") or ok(u.hasAttribute, u, "IFV") or ok(u.hasAttribute, u, "APC") then armour = true end
+  end
+  if not armour then return false end
+  local ctl = ok(g.getController, g)
+  if ctl then ok(ctl.setOption, ctl, id, pct) end
+  return true
+end
+
+local baseAddGroup = coalition.addGroup
+coalition.addGroup = function(country, category, data)
+  local g = baseAddGroup(country, category, data)
+  if g and category == Group.Category.GROUND and data and type(data.name) == "string" and data.name:find("^DCC_") then
+    local gname = data.name
+    timer.scheduleFunction(function() pcall(B.restrictArmourVsAir, gname) end, nil, timer.getTime() + 1)
+  end
+  return g
 end
 
 end

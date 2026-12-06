@@ -6,6 +6,29 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.77.0 — 2026-12-06
+
+**Added**
+- **Mission difficulty** (new pilots lost a lot): every mission on the board carries [E], [M] or [H], from what the
+  side knows: HARD = a known SAM site within 25 km; MEDIUM = over enemy ground or known vehicles / MANPADS / artillery
+  within 8 km; EASY = neither. The briefing says why and lists up to 3 known threats with distance and direction;
+  helicopters get a gun-range warning, rookies on a HARD mission are pointed to EASY ones. Config `missions.difficulty`.
+- **RED retaliation**: ground losses a player inflicts give RED a grudge against the base he flew from (halves every
+  3 h). At the threshold RED's next strike package goes there within 10 min - the FARP, the runway (closed 4 h) or the
+  stores - and BLUE gets an INTEL warning. Config `air.retaliation` (RED on, BLUE off).
+- **Base status at spawn**: "BASE STATUS - Senaki: LOW SUPPLY, SAM DOWN" when you spawn, and *Campaign status* lists
+  every own base with problems. (The kneeboard is baked into the .miz and cannot change while the mission runs.)
+
+**Changed**
+- **Tanks, IFVs and APCs hold fire on aircraft until closer** (helicopters were lost mostly to armour): DCS option
+  AC_ENGAGEMENT_RANGE_RESTRICTION at 40 % of their range; AAA and SAMs unchanged (`ground.armourVsAirPct`, 100 = off).
+  Skipped with a log line if the DCS build lacks the option.
+
+**Fixed**
+- **Damaged AI aircraft** below 60 % health with no player within 15 km are removed - a damaged AI turning home is
+  where DCS crashed on 15 Nov. The player who hit it within 15 min gets the kill. Config `air.damagedAi`.
+- DCS test plan: new P-213, P-214, P-313, P-416, P-417 (all in the Røgtest list).
+
 ## 0.76.0 — 2026-12-06
 
 **Added**

@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.76.0",
+  version         = "0.77.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -124,6 +124,10 @@ DCC.config = {
     hubSupplyBelow  = 0.7,    -- local supply runs go to own bases below this share of their cap
     capMinutes      = 20,     -- CAP: time on station that completes the mission
     capRadiusKm     = 40,
+    -- v0.77 (new pilots lost a lot): [E]/[M]/[H] on the board and the known threats in the briefing - from what the
+    -- side knows (contacts), not the truth. HARD: a known SAM site within samKm; MEDIUM: over enemy ground, or
+    -- known vehicles / MANPADS / artillery within groundKm; EASY: neither.
+    difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3 },
     reconRadiusKm   = 8,      -- recon: overfly within this distance...
     reconMaxAglM    = 4500,   -- ...below this height
     escortRadiusKm  = 15,     -- escort: stay this close to the transport...
@@ -280,6 +284,14 @@ DCC.config = {
     -- aircraft nearest it (players or AI, at most maxKm behind the enemy's front-line bases), engages anything in
     -- the air within engageKm, and comes home after lifeSec. Another one cooldownMin after the last one ends.
     sweep             = { pairs = { blue = 0, red = 1 }, cooldownMin = 20, lifeSec = 2400, maxKm = 80, engageKm = 80 },
+    -- v0.77 (players: RED should hit back): ground losses a player inflicts give the hurt side a grudge against the
+    -- base he flew from; at threshold its next strike package goes there (FARP, runway or stores). Halves every
+    -- halfLifeH hours. Per kill: convoy truck, other ground unit, SAM/EWR unit, structure.
+    -- v0.77: damaged AI aircraft (below lifeShare) with no player within unseenKm are removed (a damaged AI heading
+    -- home is where DCS crashed, 15 Nov); the player who hit it within creditMin minutes gets the kill.
+    damagedAi         = { enabled = true, lifeShare = 0.6, unseenKm = 15, creditMin = 15 },
+    retaliation       = { enabled = true, sides = { red = true, blue = false }, threshold = 6, halfLifeH = 3,
+                          points = { convoy = 1, ground = 0.5, sam = 2, structure = 1 }, launchMin = 10 },
     creditOnLanding   = true,   -- mission points count once the pilot lands at a friendly base
     cooldownDeaths    = 2,      -- pilot deaths...
     cooldownWindowMin = 60,     -- ...within this many minutes...
@@ -289,6 +301,9 @@ DCC.config = {
 
   -- Ground war additions
   ground = {
+    armourVsAirPct = 40,       -- v0.77: tanks / IFVs / APCs fire at aircraft only within this % of their weapons'
+                               --   range (DCS option AC_ENGAGEMENT_RANGE_RESTRICTION; AAA and SAMs keep 100 %) -
+                               --   helicopters were lost mostly to armour. 100 = off
     batteries      = 2,      -- artillery batteries per side
     artyFactor     = 1.3,    -- a supporting battery makes the enemy lose 30 % more per round
     batteryRebuildTicks = 72, batteryRebuildCost = 30,

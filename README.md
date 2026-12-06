@@ -77,6 +77,15 @@ briefing — target in degrees/decimal minutes, degrees/minutes/seconds and MGRS
 bearing and range from you, what success does — and a mark on your F10 map. Every message stays on
 screen at least 10 s.
 
+**Difficulty (v0.77).** Every mission on the board carries **[E]**, **[M]** or **[H]**, from what your side
+*knows* (contacts, not the truth): **HARD** — a known SAM site within 25 km of the target; **MEDIUM** — over enemy
+ground, or known vehicles, MANPADS or artillery within 8 km; **EASY** — neither. The briefing says why and lists
+up to 3 known threats with distance and direction ("THREAT: 9 vehicles seen 3 km N of the target"); helicopters
+are reminded to stay out of the vehicles' gun range, and rookies taking a HARD one are pointed to EASY ones.
+
+**Base status at spawn (v0.77).** When you spawn you are told your base's status (`BASE STATUS - Senaki: LOW
+SUPPLY, SAM DOWN`) and how many of your bases have problems; *Campaign status* lists them all ("!!" for red).
+
 **Flying together.** Any number of pilots can take the same mission. The board shows who is on it
 (`SEAD: air defence at Sukhumi [2: Anna, Bo]`), the flight is told when someone joins or leaves, the
 briefing lists the flight, and when it succeeds **everyone** gets the mission points, plus a **+5 team
@@ -185,6 +194,9 @@ Points in the report are those scored in that war only.
 | Feature | What happens | Your mission |
 | --- | --- | --- |
 | **Strike packages** | About every 45 min each side sends a raid at a real target: 2 strikers, 2 escorts, and 2 SEAD aircraft (HARM / Kh-31P) when the target has a SAM. If the strikers get within 6 km, the target is hit: a store burns, the SAM radar or EWR goes down, or the FARP is gone. | **INTERCEPT** (once detected) — kill the strikers before they arrive |
+| **Retaliation** (v0.77) | RED remembers where the raiders come from. Every ground loss a player inflicts (convoy truck 1, other vehicle 0.5, SAM/EWR unit 2, structure 1) adds to RED's grudge against the base that player flew from; it halves every 3 h. At 6 RED's next strike package goes there within 10 min — the **FARP** (destroyed), the **runway** (closed 4 h) or the stores — and BLUE is warned: "INTEL: RED is sending a strike package against …" (`air.retaliation`; BLUE off). | **INTERCEPT** — and guard the base you fly from |
+| **Damaged AI** (v0.77) | An AI aircraft below 60 % health with no player within 15 km is removed (a damaged AI turning home is where DCS itself crashed); the player who hit it within 15 min gets the kill and a "SPLASH" message (`air.damagedAi`). | — |
+| **Armour vs helicopters** (v0.77) | Tanks, IFVs and APCs fire at aircraft only within 40 % of their weapons' range (DCS option *AC engagement range restriction*); AAA and SAMs keep their full range (`ground.armourVsAirPct`, 100 = off). | Still: stay out of gun range |
 | **Helicopter assaults** | About every 75 min a side flies a platoon in two UH-60 / Mi-8 to a weak enemy base (≤2 platoons) within 70 km. If they land, the troops attack; if they are shot down, the platoon is lost. | **INTERCEPT** — the same mission, on helicopters |
 | **Tankers** | BLUE KC-135MPRS (drogue, TACAN 51X), RED IL-78M (52X), orbiting behind the AWACS while anyone is online. | **TANKER** — shoot down the enemy's |
 | **Recon drones** | MQ-9 / Wing Loong over the base a side is attacking; it spots ground units within 8 km for its side's map. | Shoot it down to blind them |
@@ -1084,6 +1096,10 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `admin.*` | 30 s, 60 s, 15 s | Self-check delay and time on screen; delay before an admin reload; "Where can I spawn?" list sizes (v0.47) |
 | `aiSkill` | "High" | Skill of every AI unit the engine (or CTLD) spawns and, through `make_mission.py`, of the mission's own AI (ships, templates). v0.69: Veteran (was "Excellent", Ace — too hard for new players) |
 | `rookie.graceSorties` | 10 | A pilot's first sorties: dying does not ground him or cost points (v0.69) |
+| `missions.difficulty` | SAM 25 km, ground 8 km, 3 threats | [E]/[M]/[H] on the board and known threats in the briefing (v0.77) |
+| `air.retaliation` | RED on, threshold 6, half-life 3 h | Grudge against the base raiders fly from; strike package there at threshold (v0.77) |
+| `air.damagedAi` | below 60 %, unseen 15 km, credit 15 min | Damaged AI aircraft out of sight removed; kill to the player who hit it (v0.77) |
+| `ground.armourVsAirPct` | 40 | Tanks / IFVs / APCs engage aircraft within this % of their range; 100 = off (v0.77) |
 | `aiEcm` | "never" | AI aircraft jamming (ECM pods): never / lock / detected / always; nil = DCS default (v0.42) |
 | `runwayClearM` | 60 | Ground units and their waypoints stay this far off runways, taxiways and aprons (v0.37) |
 | `fixedSlotShare` (catalog) | 0.25 | Fixed client slots use at most this share of an airbase's parking; the rest is for dynamic spawn (v0.37) |

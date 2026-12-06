@@ -98,6 +98,11 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-212](#p-212) | Basestatus på F10-kortet (v0.76) |
 | [P-312](#p-312) | RED-konvojer samles først (v0.76) |
 | [P-415](#p-415) | RED fighter sweeps (v0.76) |
+| [P-213](#p-213) | Sværhedsgrad og trusler (v0.77) |
+| [P-214](#p-214) | Basestatus ved spawn (v0.77) |
+| [P-313](#p-313) | Kampvogne skyder senere på helikoptere (v0.77) |
+| [P-416](#p-416) | RED gengælder (v0.77) |
+| [P-417](#p-417) | Skadede AI fjernes (v0.77) |
 
 ---
 
@@ -709,6 +714,34 @@ Ringen opdateres inden for 5 minutter (lukket bane: 30 sekunder).
 
 Feedback: v0.75, 6. dec: ønske: en visuel indikation på F10-kortet af basens status, fx ødelagt bane.
 
+### P-213
+**Sværhedsgrad og trusler på missionerne**
+`Status: IKKE TESTET` · Spillere: 1-2 · Kort: alle · Siden v0.77 · Offline: test_ext4
+
+1. Åbn *Mission board*. Tjek at hver mission har [E], [M] eller [H] efter navnet.
+2. Tag en [H]-mission og en [E]-mission, og læs briefingen.
+3. Med en ny pilot (rookie): tag en [H]-mission.
+
+**Forvent:** [H] = en kendt SAM inden for 25 km, [M] = over fjendens område eller kendte køretøjer/MANPADS inden for
+8 km, [E] = intet kendt i nærheden. Briefingen viser "Difficulty: …" og op til 3 "THREAT: …"-linjer med afstand og
+retning. Helikoptere får en advarsel om kanonrækkevidde. En rookie på en [H]-mission får et råd om [E]-missioner.
+Sværhedsgraden bygger på det, jeres side ved (kontakter) – ukendte trusler tæller ikke.
+
+Feedback: v0.76, 6. dec: ønske: sværhedsgrad på missionerne for de nye piloter.
+
+### P-214
+**Basestatus ved spawn**
+`Status: IKKE TESTET` · Spillere: 1 · Kort: alle · Siden v0.77 · Offline: test_ext4
+
+1. Spawn på en base med et problem (fx lav forsyning eller lukket bane), og på en base uden.
+2. Åbn *Campaign status*.
+
+**Forvent:** Ved spawn: "BASE STATUS - <base>: <problemer>" eller "OK", og hvor mange egne baser der har problemer.
+*Campaign status*: "Bases with problems: …", røde markeret med "!!".
+
+Feedback: v0.76, 6. dec: ønske: basestatus på kneeboardet. Kneeboardet er bagt ind i .miz og kan ikke ændres, mens
+missionen kører, så status kommer ved spawn og i *Campaign status* i stedet.
+
 ## P-300 · Jordkrigen
 
 ### P-301
@@ -844,6 +877,20 @@ Feedback:
 Konvojer kommer sjældnere og mere spredt end før. BLUE-konvojer kører med det samme.
 
 Feedback: v0.75, 6. dec: RED-konvojerne spawner og kører alt for hurtigt.
+
+### P-313
+**Kampvogne skyder senere på helikoptere**
+`Status: IKKE TESTET` · Spillere: 1-2 (helikopter) · Kort: alle · Siden v0.77 · Offline: test_ext4
+
+1. Tjek dcs.log efter start: står der "armour vs air: this DCS has no AC_ENGAGEMENT_RANGE_RESTRICTION option"? Så
+   virker funktionen ikke i denne DCS-version.
+2. Flyv en helikopter mod en fjendtlig kolonne med kampvogne/BMP'er (ingen Shilka/Tunguska), og notér på hvilken
+   afstand de begynder at skyde.
+
+**Forvent:** Kampvogne, IFV'er og APC'er skyder først på fly inden for ca. 40 % af deres rækkevidde (BMP-2's kanon:
+ca. 1,5 km i stedet for 4 km). AAA og SAM skyder som før. Færre helikoptertab til panser i loss-loggen.
+
+Feedback: v0.76, 6. dec: helikoptertabene skyldes mest kampvogne og BMP'er.
 
 ## P-400 · Luftforsvar og luftkrig
 
@@ -1022,6 +1069,33 @@ luftmål undervejs. Kun ét par ad gangen; 20 minutters pause efter et par er v�
 nær fronten. Skriv i feedback, om det er for meget eller for lidt.
 
 Feedback: v0.75, 6. dec: RED's fly må gerne være mere aggressive og ikke kun forsvare baser.
+
+### P-416
+**RED gengælder mod basen, angrebene kommer fra**
+`Status: IKKE TESTET` · Spillere: 2+ · Kort: alle · Siden v0.77 · Offline: test_war, test_ext4
+
+1. Flyv fra samme BLUE-base (FARP eller flyveplads) og ødelæg RED-konvojer/køretøjer: ca. 6 lastbiler (SAM-enheder
+   tæller dobbelt).
+2. Vent op til 10 minutter. Hold øje med beskeder og *Mission board > INTERCEPT*.
+
+**Forvent:** BLUE får "INTEL: RED is sending a strike package against <base> - the base your raids fly from".
+En INTERCEPT-mission dukker op. Kommer pakken igennem: FARP'en er væk, eller banen er lukket i 4 timer (orange
+RUNWAY CLOSED). dcs.log: "DCC: retaliation: red strike package against …".
+
+Feedback: v0.76, 6. dec: ønske: RED skal reagere på det, der gør ondt – fx angribe FARP'en, helikopterne flyver fra.
+
+### P-417
+**Skadede AI-fly fjernes uden for synsvidde**
+`Status: IKKE TESTET` · Spillere: 1 · Kort: alle · Siden v0.77 · Offline: test_ext4
+
+1. Skad et AI-fly (fx en missil, der ikke dræber), og lad det flyve hjem.
+2. Hold dig mindst 15 km væk.
+
+**Forvent:** Inden for ca. 30 sekunder: "SPLASH: the <type> you damaged went down on its way home. Kill credited."
+dcs.log: "DCC: damaged AI … removed out of sight". Et skadet fly inden for 15 km af en spiller bliver. Ingen
+servercrash fra skadede AI på vej hjem (som 15. nov).
+
+Feedback: v0.76, 6. dec: forslag efter crashet 15. nov (wSimCalendar, skadet AI-F/A-18 på vej hjem).
 
 ## P-500 · Fog of war og efterretning
 
