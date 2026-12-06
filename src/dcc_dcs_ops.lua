@@ -755,7 +755,9 @@ function B.spawnSortie(side, role, kind, target, extra)
                    { id = "EngageTargets", params = { targetTypes = { "Air" }, priority = 0, maxDist = 60000 } },
                    { id = "Orbit", params = { pattern = "Circle", altitude = alt, speed = 220 } } })
   end
-  data.route = { points = { waypoint(sp.x, sp.z, alt, 220, combo({})), waypoint(target.x, target.z, alt, 220, task) } }
+  -- v0.76: extra.enroute - tasks from the first waypoint on (a sweep fights its way in, not only at the target)
+  data.route = { points = { waypoint(sp.x, sp.z, alt, 220, combo(extra and extra.enroute or {})),
+                            waypoint(target.x, target.z, alt, 220, task) } }
   local s, err = pcall(coalition.addGroup, B.countryId(side), Group.Category.AIRPLANE, data)
   if not s then U.log("AI sortie spawn failed: %s", tostring(err)); return nil end
   B.war:airTake(side, role, #data.units)

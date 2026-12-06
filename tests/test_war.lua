@@ -173,6 +173,60 @@ do
   check("supply gets delivered", w.state.stats.delivered.blue > 0 and w.state.stats.delivered.red > 0)
   check("invariants with cargo moves", invariants(w))
 
+  -- v0.76 (players: RED convoys on the road far too fast): a planned RED convoy loads and forms up 45-75 min first
+  do
+    local wq = DCC.War.new(T, C, cfg, 76)
+    local prep = cfg.supply.convoyPrepMin
+    check("v0.76: RED convoys form up 45-75 min, BLUE's leave at once", prep.red[1] == 45 and prep.red[2] == 75
+      and prep.blue[2] == 0)
+    local seen, waits, early, blueQueued = {}, {}, 0, 0
+    for _ = 1, 300 do
+      wq:tick()
+      for _, q in ipairs(wq.state.convoyQueue or {}) do
+        if q.side == "blue" then blueQueued = blueQueued + 1 end
+        if not seen[q.id] then seen[q.id] = wq.state.tick end
+      end
+      for _, mv in pairs(wq.state.moves) do
+        if mv.kind == "convoy" and mv.side == "red" and not mv.checked then
+          mv.checked = true
+          if mv.queued and seen[mv.queued] then
+            waits[#waits + 1] = (wq.state.tick - seen[mv.queued]) * cfg.tickSeconds / 60
+          else early = early + 1 end
+        end
+      end
+    end
+    local lo, hi = math.huge, 0
+    for _, m in ipairs(waits) do lo, hi = math.min(lo, m), math.max(hi, m) end
+    check("...RED convoys leave only after forming up", #waits > 0 and early == 0, #waits .. " formed, " .. early .. " at once")
+    check("...45-75 min after they were planned", lo >= 40 and hi <= 75, string.format("%.0f-%.0f min", lo, hi))
+    check("...and they vary", hi - lo >= 10, string.format("%.0f-%.0f", lo, hi))
+    check("...BLUE's do not wait", blueQueued == 0, blueQueued)
+    check("invariants with convoys forming up", invariants(wq))
+    -- a forming convoy counts as on its way (no second one for the same need), and its origin's fall loses it
+    local w5 = DCC.War.new(T, C, cfg, 5)
+    local from, to
+    for _, id in ipairs(w5.T.order) do
+      if w5.state.nodes[id].side == "red" then
+        for nb in pairs(w5.T.nodes[id].nb) do if w5.state.nodes[nb].side == "red" then from, to = id, nb end end
+      end
+      if from then break end
+    end
+    w5.state.nodes[from].supply = 100
+    local before = w5:incomingSupply(to, "red")
+    w5:queueConvoy("red", from, to, 20)
+    check("...a forming convoy is already counted as incoming", w5:incomingSupply(to, "red") == before + 20
+      and w5.state.nodes[from].supply == 80 and w5:convoysForming(from) == 1)
+    w5.state.nodes[from].side = "blue"
+    w5.state.convoyQueue[1].leaves = w5.state.tick
+    local lost = w5.state.stats.cargoLost.red
+    w5:launchConvoys()
+    check("...and is lost if its base falls before it leaves", #w5.state.convoyQueue == 0
+      and w5.state.stats.cargoLost.red == lost + 20)
+    local snap = J.decode(J.encode(wq:snapshot()))
+    local r = DCC.War.restore(T, C, cfg, snap)
+    check("...forming convoys survive a save and restore", #(r.state.convoyQueue or {}) == #(wq.state.convoyQueue or {}))
+  end
+
   -- An assault cannot be launched from a node with no supply.
   local w2 = DCC.War.new(T, C, cfg, 4)
   for _, ns in pairs(w2.state.nodes) do if ns.side == "blue" then ns.supply = 0 end end

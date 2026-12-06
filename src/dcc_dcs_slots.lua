@@ -271,6 +271,58 @@ function B.drawOps(newMark, toVec3)
   end
 end
 
+-- v0.76 (players: show each base's status on the F10 map): a ring around every own base that has a problem -
+-- red when it cannot do its job (runway closed, no supply, under attack), amber when it is weakened (low supply,
+-- FARP dry, SAM or EWR down) - and a short line under the base's strength saying what. Own side only (the enemy
+-- sees the runway label above). Bases without problems get a green ring only with baseStatus.showOk.
+local function BS() return DCC.config.baseStatus or {} end
+
+function B.baseStatus(id)
+  local war = B.war
+  local ns = war.state.nodes[id]
+  local out, level = {}, 0
+  local function add(txt, lvl) out[#out + 1] = txt; level = math.max(level, lvl) end
+  if B.closedRunways()[id] then add("RWY CLOSED " .. B.runwayOpensIn(id), 2) end
+  for _, mv in pairs(war.state.moves) do
+    if mv.kind == "assault" and mv.to == id and mv.side ~= ns.side and mv.status == "fighting" then
+      add("UNDER ATTACK", 2)
+      break
+    end
+  end
+  if ns.outOfSupply then add("NO SUPPLY", 2)
+  elseif (ns.supply or 0) < war:supplyCap(id) * (BS().lowSupplyShare or 0.25) then add("LOW SUPPLY", 1) end
+  if war.farpAt and war:farpAt(id) and war:farpStock(id) <= 0 then add("FARP DRY", 1) end
+  if ns.sam and ns.sam.status == "destroyed" then add("SAM DOWN", 1)
+  elseif ns.sam and ns.sam.status == "suppressed" then add("SAM SUPPRESSED", 1) end
+  if ns.ewr and ns.ewr.status == "destroyed" then add("EWR DOWN", 1) end
+  return level, out
+end
+
+local baseDrawOps2 = B.drawOps
+function B.drawOps(newMark, toVec3)
+  baseDrawOps2(newMark, toVec3)
+  local war, c = B.war, BS()
+  if c.enabled == false then return end
+  local cols = { [0] = c.okColour or { 0.2, 0.8, 0.2, 0.9 }, [1] = c.warnColour or { 1.0, 0.75, 0.0, 1.0 },
+                 [2] = c.badColour or { 1.0, 0.15, 0.15, 1.0 } }
+  for _, id in ipairs(war.T.order) do
+    local ns, tn, p = war.state.nodes[id], war.T.nodes[id], B.nodePos[id]
+    if p and (ns.side == "blue" or ns.side == "red") then
+      local level, what = B.baseStatus(id)
+      if level > 0 or c.showOk then
+        local r = (tn.depot and 3500 or 2500) + (c.ringOffsetM or 700)
+        local col = cols[level]
+        trigger.action.circleToAll(B.COAL[ns.side], newMark(), { x = p.x, y = p.y, z = p.z }, r, col,
+          { col[1], col[2], col[3], 0 }, level == 2 and 1 or 2, true)
+        if #what > 0 then
+          trigger.action.textToAll(B.COAL[ns.side], newMark(), { x = p.x - r - 1400, y = p.y, z = p.z - 2000 }, col,
+            { 0, 0, 0, 0.45 }, 11, true, table.concat(what, " | "))
+        end
+      end
+    end
+  end
+end
+
 -- ...and in Campaign status: own closed runways first, then the enemy's.
 local baseStatusLines = B.opsStatusLines
 function B.opsStatusLines(side)

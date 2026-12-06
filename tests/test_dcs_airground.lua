@@ -220,6 +220,70 @@ do  -- a front with room: both pairs, in different sectors
   B.sorties = saved
 end
 
+print("Fighter sweeps (v0.76)")
+-- players: RED air only defends its bases. A RED pair pushes across the front toward BLUE aircraft near it.
+;(function()
+  local bf
+  for _, id in ipairs(war.T.order) do
+    if war.state.nodes[id].side == "blue" then
+      for nb in pairs(war.T.nodes[id].nb) do if war.state.nodes[nb].side == "red" then bf = id end end
+    end
+    if bf then break end
+  end
+  local fp = B.nodePos[bf]
+  local vx, vz, va = viper.x, viper.z, viper.air
+  viper.x, viper.z, viper.air = fp.x + 10000, fp.z, true
+  check("v0.76: planAir sends sweeps too (an earlier one is up)", (function()
+    for _, s2 in pairs(B.sorties) do if s2.kind == "SWEEP" then return true end end end)() == true)
+  for g, s2 in pairs(B.sorties) do if s2.kind == "SWEEP" then MOCK.groups[g]:destroy() end end
+  B.pollSorties()
+  B.sweepNext = {}
+  B.planSweeps()
+  local sw, swName
+  for g, s in pairs(B.sorties) do if s.side == "red" and s.kind == "SWEEP" then sw, swName = s, g end end
+  check("v0.76: a RED fighter sweep goes up when BLUE flies near the front", sw ~= nil)
+  local pts = swName and MOCK.groups[swName].data.route.points
+  local tgt = pts and pts[#pts]
+  local blues = {}
+  for _, u in ipairs(coalition.getPlayers(BLUE)) do if u.air then blues[#blues + 1] = { x = u.x, z = u.z } end end
+  for g, s in pairs(B.sorties) do
+    if s.side == "blue" and MOCK.groups[g] and MOCK.groups[g].units[1] then
+      local u = MOCK.groups[g].units[1]
+      blues[#blues + 1] = { x = u.x, z = u.z }
+    end
+  end
+  local onBlue = false
+  for _, b in ipairs(blues) do if tgt and math.abs(tgt.x - b.x) < 1 and math.abs(tgt.y - b.z) < 1 then onBlue = true end end
+  check("...heading for a BLUE aircraft (player or AI) near the front", onBlue)
+  local enroute = pts and pts[1].task and pts[1].task.params.tasks or {}
+  check("...engaging air targets on the way in, not only at the end", enroute[1] ~= nil and enroute[1].id == "EngageTargets"
+    and enroute[1].params.maxDist == DCC.config.air.sweep.engageKm * 1000)
+  check("...for sweep.lifeSec", sw and sw.life == DCC.config.air.sweep.lifeSec)
+  B.sweepNext = {}
+  B.planSweeps()
+  local n = 0
+  for _, s in pairs(B.sorties) do if s.side == "red" and s.kind == "SWEEP" then n = n + 1 end end
+  check("...one pair at a time (sweep.pairs.red)", n == DCC.config.air.sweep.pairs.red, n)
+  local nb = 0
+  for _, s in pairs(B.sorties) do if s.side == "blue" and s.kind == "SWEEP" then nb = nb + 1 end end
+  check("...none for BLUE (sweep.pairs.blue = 0)", nb == 0)
+  if swName then MOCK.groups[swName]:destroy(); B.pollSorties() end
+  B.planSweeps()
+  local again = 0
+  for _, s in pairs(B.sorties) do if s.side == "red" and s.kind == "SWEEP" then again = again + 1 end end
+  check("...after it ends, a pause of sweep.cooldownMin before the next", again == 0)
+  MOCK.advance(DCC.config.air.sweep.cooldownMin * 60 + 1)
+  for g, s in pairs(B.sorties) do if s.side == "blue" then MOCK.groups[g]:destroy() end end
+  B.pollSorties()
+  viper.air = false
+  B.sweepNext = {}
+  B.planSweeps()
+  local idle = 0
+  for _, s in pairs(B.sorties) do if s.side == "red" and s.kind == "SWEEP" then idle = idle + 1 end end
+  check("...no sweep into an empty sky (nothing BLUE flying near the front)", idle == 0, idle)
+  viper.x, viper.z, viper.air = vx, vz, va
+end)()
+
 print("Pilot cooldown")
 local p = B.players[viper:getName()]
 B.recordDeath(p.key); B.recordDeath(p.key)

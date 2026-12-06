@@ -464,6 +464,78 @@ function B.planSectorCap()
 end
 
 -- ===========================================================================
+-- 4d. Fighter sweep (v0.76): a pair pushes into the enemy's airspace (players: RED air only defends)
+-- ===========================================================================
+local function SW() return AC().sweep or {} end
+
+-- Where to sweep: the enemy aircraft in the air nearest the side's front (players first, then AI sorties), at most
+-- sweep.maxKm behind the enemy's front-line bases. nil when the enemy has nothing flying near the front.
+function B.sweepTarget(side)
+  local war, enemy = B.war, otherSide(side)
+  local fronts = {}
+  for _, id in ipairs(war.T.order) do
+    if war.state.nodes[id].side == enemy and frontLine(war, id, enemy) and B.nodePos[id] then
+      fronts[#fronts + 1] = B.nodePos[id]
+    end
+  end
+  if #fronts == 0 then return nil end
+  local planes = {}
+  for _, u in ipairs(ok(coalition.getPlayers, B.COAL[enemy]) or {}) do
+    if alive(u) and ok(u.inAir, u) then planes[#planes + 1] = ok(u.getPoint, u) end
+  end
+  for gname, s in pairs(B.sorties) do
+    if s.side == enemy then
+      local g = ok(Group.getByName, gname)
+      local u = g and ok(g.getUnit, g, 1)
+      if alive(u) then planes[#planes + 1] = ok(u.getPoint, u) end
+    end
+  end
+  local maxM, best, bestD = (SW().maxKm or 80) * 1000, nil, nil
+  for _, p in ipairs(planes) do
+    if p then
+      local d = math.huge
+      for _, f in ipairs(fronts) do d = math.min(d, math.sqrt((f.x - p.x) ^ 2 + (f.z - p.z) ^ 2)) end
+      if d <= maxM and (not bestD or d < bestD) then best, bestD = { x = p.x, y = p.y, z = p.z }, d end
+    end
+  end
+  return best
+end
+
+B.sweepNext = B.sweepNext or {}
+function B.planSweeps()
+  local now = timer.getTime()
+  for _, side in ipairs(SIDES) do
+    local want = (SW().pairs or {})[side] or 0
+    local have = 0
+    for _, s in pairs(B.sorties) do if s.side == side and s.kind == "SWEEP" then have = have + 1 end end
+    if have > 0 then B.sweepNext[side] = now + (SW().cooldownMin or 20) * 60 end   -- the pause starts when it ends
+    if have < want and now >= (B.sweepNext[side] or 0) then
+      local target = B.sweepTarget(side)
+      if target then
+        local engage = { { id = "EngageTargets", key = "CAP",
+                           params = { targetTypes = { "Air" }, priority = 0, maxDist = (SW().engageKm or 80) * 1000 } } }
+        local g = B.spawnSortie(side, "fighter", "CAP", target, {
+          life = SW().lifeSec or 2400, enroute = engage,
+          task = { engage[1], { id = "Orbit", params = { pattern = "Race-Track", altitude = 7000, speed = 240 } } } })
+        if g and B.sorties[g] then
+          B.sorties[g].kind = "SWEEP"
+          B.sweepNext[side] = now + (SW().cooldownMin or 20) * 60
+          U.log("AI %s fighter sweep %s toward %.0f, %.0f", side, g, target.x, target.z)
+        end
+      end
+    end
+  end
+end
+
+local basePlanAir2 = B.planAir
+function B.planAir()
+  basePlanAir2()
+  if not online() then return end
+  local s, err = pcall(B.planSweeps)
+  if not s then U.log("ERROR fighter sweep: %s", tostring(err)) end
+end
+
+-- ===========================================================================
 -- 5. Credit on landing, 6. cooldown
 -- ===========================================================================
 local function playerByKey(key)

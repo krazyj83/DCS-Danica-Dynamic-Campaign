@@ -95,6 +95,9 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-413](#p-413) | SA-11 kan rammes (v0.72) |
 | [P-709](#p-709) | FARP-pladser: survey og markør (v0.74) |
 | [P-211](#p-211) | Lukkede baner vises på kortet (v0.75) |
+| [P-212](#p-212) | Basestatus på F10-kortet (v0.76) |
+| [P-312](#p-312) | RED-konvojer samles først (v0.76) |
+| [P-415](#p-415) | RED fighter sweeps (v0.76) |
 
 ---
 
@@ -690,6 +693,22 @@ Web-kortet: "RUNWAY CLOSED" i basens popup. Når banen åbner, forsvinder tekste
 
 Feedback: v0.74, 30. nov: ønske fra holdet: en indikator for hvilke baser der er lukkede, fx når banen er ødelagt.
 
+### P-212
+**Basestatus på F10-kortet**
+`Status: IKKE TESTET` · Spillere: 1 · Kort: alle · Siden v0.76 · Offline: test_ext4
+
+1. Åbn F10-kortet og find egne baser med problemer: lukket bane, lav eller ingen forsyning, tør FARP, SAM/EWR nede,
+   eller en base under angreb.
+2. Sammenlign med *Campaign status* og basens tal (`platoons | SU`).
+3. Tjek fra den anden side (eller spørg en på den anden side), at de ikke ser ringene.
+
+**Forvent:** Rød ring + linje ved baser, der ikke kan gøre deres arbejde (`RWY CLOSED 2 h 40 min`, `NO SUPPLY`,
+`UNDER ATTACK`). Gul/orange ring ved svækkede baser (`LOW SUPPLY`, `FARP DRY`, `SAM DOWN`, `SAM SUPPRESSED`,
+`EWR DOWN`). Ingen ring ved baser uden problemer. Kun egen side ser ringene; begge sider ser `RUNWAY CLOSED`.
+Ringen opdateres inden for 5 minutter (lukket bane: 30 sekunder).
+
+Feedback: v0.75, 6. dec: ønske: en visuel indikation på F10-kortet af basens status, fx ødelagt bane.
+
 ## P-300 · Jordkrigen
 
 ### P-301
@@ -813,6 +832,18 @@ v0.57.0: inaktive grupper uden spiller inden for 50 km får AI slået fra; kolon
 og basen får sin forsyning (*Campaign status*), også når ingen så den. Garnisoner langt væk (over 50 km) står stille.
 
 Feedback:
+
+### P-312
+**RED-konvojer samles før de kører**
+`Status: IKKE TESTET` · Spillere: 1 · Kort: alle · Siden v0.76 · Offline: test_war
+
+1. Hold øje med en RED-base bag fronten, der mangler forsyning (efterretning, recon, F10).
+2. Notér hvornår RED-konvojer dukker op på vejene, og hvor tit.
+
+**Forvent:** En RED-konvoj kører først 45–75 minutter efter, at behovet opstod (den lastes og samles først).
+Konvojer kommer sjældnere og mere spredt end før. BLUE-konvojer kører med det samme.
+
+Feedback: v0.75, 6. dec: RED-konvojerne spawner og kører alt for hurtigt.
 
 ## P-400 · Luftforsvar og luftkrig
 
@@ -977,6 +1008,20 @@ hver HARM; Gudauta flyttede 7 gange på en aften).
 Feedback: v0.71, 17. nov: mål stod stadig i vandet. Loggen viste SAM'en ved Gudauta kørt ud i vandet (shoot and scoot
 valgte en tilfældig retning).
 Rettet i v0.72.0: den nye plads vælges altid på tørt land.
+
+### P-415
+**RED fighter sweeps**
+`Status: IKKE TESTET` · Spillere: 2+ (BLUE fly) · Kort: alle · Siden v0.76 · Offline: test_dcs_airground
+
+1. Flyv BLUE nær fronten (inden for 80 km bag egne frontbaser) i 30-60 minutter.
+2. Lyt til AWACS / *Bogey dope*, og hold øje med RED-fly, der krydser fronten mod jer.
+3. Se i dcs.log efter "DCC: AI red fighter sweep".
+
+**Forvent:** Et RED-jagerpar flyver ind over BLUE-området mod de BLUE-fly, der er nærmest fronten, og angriber
+luftmål undervejs. Kun ét par ad gangen; 20 minutters pause efter et par er væk. Ingen sweep, når intet BLUE flyver
+nær fronten. Skriv i feedback, om det er for meget eller for lidt.
+
+Feedback: v0.75, 6. dec: RED's fly må gerne være mere aggressive og ikke kun forsvare baser.
 
 ## P-500 · Fog of war og efterretning
 

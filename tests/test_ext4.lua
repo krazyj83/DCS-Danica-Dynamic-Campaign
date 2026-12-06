@@ -953,6 +953,19 @@ do
   check("...in BLUE's Campaign status as its own", stat:find("Runways closed (helicopters only): " .. war:nodeName(kid), 1, true) ~= nil, stat)
   check("...and in RED's as the enemy's", table.concat(B.opsStatusLines("red"), "\n"):find("Enemy runways closed: "
     .. war:nodeName(kid), 1, true) ~= nil)
+  -- v0.76 (players: base status on the F10 map): a red ring and "RWY CLOSED ..." for the owner
+  local lvl, what = B.baseStatus(kid)
+  check("v0.76: base status - runway closed is red", lvl == 2 and what[1]:find("RWY CLOSED 1 h 40 min", 1, true) ~= nil,
+    table.concat(what, "|"))
+  local ring, ringTxt
+  local own = B.COAL[ns.side]
+  local r0 = (war.T.nodes[kid].depot and 3500 or 2500) + DCC.config.baseStatus.ringOffsetM
+  for _, m in pairs(MOCK.marks) do
+    if m.kind == "circle" and m.coal == own and math.abs(m.args[2] - r0) < 1 and m.args[1].x == B.nodePos[kid].x then ring = m end
+    if m.kind == "text" and m.coal == own and tostring(m.args[6]):find("RWY CLOSED", 1, true) then ringTxt = m end
+  end
+  check("...drawn as a red ring and a status line, for the owner only", ring ~= nil and ring.args[3][1] == 1
+    and ring.args[3][2] < 0.5 and ringTxt ~= nil, ring and table.concat(ring.args[3], ","))
   local pubClosed = false
   for _, n in ipairs(B.publicState().nodes) do if n.id == kid and n.runwayClosed then pubClosed = true end end
   check("...and on the web map (public.json)", pubClosed)
@@ -962,6 +975,39 @@ do
   check("v0.75: ...and the label is gone from the map", closedLabel() == nil)
 end
 net, MOCK.forceWorks = nil, nil
+
+print(" Base status on the F10 map (v0.76)")
+;(function()
+  local id
+  for _, nid in ipairs(war.T.order) do
+    local n = war.state.nodes[nid]
+    if n.side == "blue" and not B.closedRunways()[nid] and not (war:farpAt(nid) and war:farpStock(nid) <= 0) then
+      id = nid; break
+    end
+  end
+  local ns = war.state.nodes[id]
+  local keep = { supply = ns.supply, out = ns.outOfSupply, sam = ns.sam, ewr = ns.ewr }
+  ns.supply, ns.outOfSupply, ns.sam, ns.ewr = war:supplyCap(id), nil, nil, nil
+  check("a base without problems: no ring (showOk false)", B.baseStatus(id) == 0)
+  ns.supply = war:supplyCap(id) * 0.1
+  local l1, w1 = B.baseStatus(id)
+  check("low supply: amber, \"LOW SUPPLY\"", l1 == 1 and w1[1] == "LOW SUPPLY", table.concat(w1, "|"))
+  ns.outOfSupply = true
+  check("no supply: red", B.baseStatus(id) == 2)
+  ns.outOfSupply, ns.supply = nil, war:supplyCap(id)
+  ns.sam = { status = "destroyed", since = war.state.tick }
+  ns.ewr = { status = "destroyed", since = war.state.tick }
+  local l2, w2 = B.baseStatus(id)
+  check("SAM and EWR down: amber, both named", l2 == 1 and table.concat(w2, "|") == "SAM DOWN|EWR DOWN", table.concat(w2, "|"))
+  ns.sam, ns.ewr = { status = "suppressed", since = war.state.tick }, nil
+  check("SAM suppressed: amber", select(2, B.baseStatus(id))[1] == "SAM SUPPRESSED")
+  ns.sam = keep.sam
+  war.state.moves.tst = { id = "tst", kind = "assault", side = "red", from = id, to = id, platoons = {}, status = "fighting",
+                          progress = 1, km = 1 }
+  check("under attack: red", B.baseStatus(id) == 2 and select(2, B.baseStatus(id))[1] == "UNDER ATTACK")
+  war.state.moves.tst = nil
+  ns.supply, ns.outOfSupply, ns.ewr = keep.supply, keep.out, keep.ewr
+end)()
 
 print(" New pilots (v0.69)")
 -- beta 15 Nov: many new players, high losses - softer AI, and a grace period for a rookie's first sorties
