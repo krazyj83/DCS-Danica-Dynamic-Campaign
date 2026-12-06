@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.75.0",
+  version         = "0.76.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -66,6 +66,9 @@ DCC.config = {
     convoyCapacity   = 30,    -- SU per truck convoy
     convoyMin        = 8,     -- smallest load worth sending
     convoysPerNode   = 3,     -- convoys a node may have on the road at once
+    convoyPrepMin    = { blue = { 0, 0 }, red = { 45, 75 } },  -- v0.76: minutes (random in this range) from the
+                              --   need being seen to the convoy leaving: the trucks load and form up first
+                              --   (players: RED convoys were on the road far too fast). {0,0} = at once
     airliftCapacity  = 30,    -- SU per airlift
     airliftSpeedKmh  = 350,
     airliftMinKm     = 80,    -- airlifts only for longer hops (or cut-off airbases)
@@ -273,6 +276,10 @@ DCC.config = {
     -- every other CAP of that side, as far apart as possible
     sectorCap         = { blue = 0, red = 2 },
     sectorCapKm       = 40,
+    -- v0.76 (players: RED air only defends): fighter sweeps - a pair pushes across the front toward the enemy's
+    -- aircraft nearest it (players or AI, at most maxKm behind the enemy's front-line bases), engages anything in
+    -- the air within engageKm, and comes home after lifeSec. Another one cooldownMin after the last one ends.
+    sweep             = { pairs = { blue = 0, red = 1 }, cooldownMin = 20, lifeSec = 2400, maxKm = 80, engageKm = 80 },
     creditOnLanding   = true,   -- mission points count once the pilot lands at a friendly base
     cooldownDeaths    = 2,      -- pilot deaths...
     cooldownWindowMin = 60,     -- ...within this many minutes...
@@ -607,6 +614,14 @@ DCC.config = {
 
   -- Drawing (F10 map) -----------------------------------------------------------
   markIdBase       = 7000000,  -- F10 mark ids used by the engine start here
+  -- v0.76 (players: show each base's status on the F10 map): a ring around own bases with a problem - red: runway
+  -- closed, no supply or under attack; amber: low supply, FARP dry, SAM / EWR down - and a line saying what.
+  baseStatus = {
+    enabled = true,
+    showOk = false,             -- true: a green ring around bases without problems too (busier map)
+    lowSupplyShare = 0.25,      -- "LOW SUPPLY" below this share of the base's supply cap
+    ringOffsetM = 700,          -- ring this far outside the base's own circle
+  },
   colours = {
     blue  = { 0.137, 0.451, 0.957, 1.0 },   -- #2373F4
     red   = { 0.875, 0.188, 0.110, 1.0 },   -- #DF301C

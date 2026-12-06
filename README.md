@@ -191,6 +191,7 @@ Points in the report are those scored in that war only.
 | **Forward CAP** | The AI covers its own base the enemy is massing against. | — |
 | **Extra CAP** (v0.66) | RED keeps one more fighter pair on CAP over its front-line base nearest the BLUE players (`air.extraCap`, per side; BLUE 0). It draws on RED's fighter pool like every AI sortie. | **CAP** / **SWEEP** |
 | **Sector CAP** (v0.67) | Two more RED fighter pairs on CAP over front-line bases in other sectors — each at least 40 km from every other RED CAP, as far apart as the front allows (`air.sectorCap`, `air.sectorCapKm`). A short front may have room for only one. | **CAP** / **SWEEP** |
+| **Fighter sweep** (v0.76) | RED pushes a fighter pair across the front toward the BLUE aircraft nearest it (players or AI, up to 80 km behind BLUE's front-line bases). They engage anything in the air within 80 km on the way in, patrol there and go home after 40 min; the next one 20 min after that. No sweep when nothing BLUE flies near the front (`air.sweep`; BLUE 0). | **CAP** / **SWEEP**, AWACS bogey dope |
 | **Layered air defence** | A SAM site only lights up at 60 km when its side's early-warning radar or AWACS is tracking you; on its own it waits until 25 km. Every BLUE site and about a third of RED's have point defence (Avenger / Tor) that stays on when the main radar goes dark (v0.72: the Tor shoots down HARMs and bombs, so not at every SA-11). Kill the EWRs first. | EWR, SEAD |
 | **Credit on landing** | Mission points are logged when you land at a friendly base or your carrier. Die or eject on the way home and they are lost (the damage to the enemy still counts). | — |
 | **Cooldown** | Two deaths within an hour ground a pilot from fast jets for 15 min. Helicopters are always allowed. | — |
@@ -398,6 +399,11 @@ an **air-defence escort** (Avenger / Vulcan or Strela / Shilka driving with the 
 another road when one exists; at threat 3 it puts a **CAP pair over the road**. Status shows each side
 its most dangerous road. Measured offline, killing convoys still cuts the enemy's assaults by 43 %:
 the AI makes hunting harder, not pointless.
+
+**Convoys form up first (v0.76).** When a RED base needs supply, the convoy loads and forms up for **45–75
+minutes** (random) before it leaves; the supply is already on the trucks, and the base it feeds counts it as on
+its way. If its base falls meanwhile, the cargo is lost; if the destination falls, it unloads again.
+`supply.convoyPrepMin` per side (BLUE leaves at once: `{0, 0}`).
 
 ## JTAC
 
@@ -1003,6 +1009,10 @@ after every new version.
   [rurounijones/frontline](https://github.com/rurounijones/frontline) (C#, AGPL); this is an independent
   Lua implementation that runs inside the mission (`src/dcc_territory.lua`).
 - **Nodes** — circles in the owner's colour (depots larger, dashed outline) with the name for everyone. The owner also sees `platoons | SU`, and `NO SUPPLY` when a base has run dry.
+- **Base status** (v0.76) — the owner sees a **ring** around every base with a problem and a line saying what:
+  **red** when it cannot do its job (`RWY CLOSED 2 h 40 min`, `NO SUPPLY`, `UNDER ATTACK`), **amber** when it is
+  weakened (`LOW SUPPLY` below 25 %, `FARP DRY`, `SAM DOWN` / `SAM SUPPRESSED`, `EWR DOWN`). No ring = all well
+  (`baseStatus.showOk = true` draws green rings there too). Both sides see the orange `RUNWAY CLOSED` label.
 - **Enemy contacts** (fog of war) — SAM threat rings (with an ELINT error circle when the fix is rough), columns where they were seen, garrisons seen at bases, recon reports, *est. light/medium/heavy* on enemy front bases, enemy aircraft seen in the last 2 minutes. Faded = stale. Refreshed every minute. F10 → status also lists how many fresh contacts your side holds.
 - **Own assaults** — arrows from staging node to target; **own airlifts** — a line origin → destination. Only your side sees them.
 - **Messages** — captures, repulsed attacks and destroyed convoys/airlifts for everyone; your side's main effort, assaults, airlifts and out-of-supply warnings for your side.
@@ -1025,6 +1035,8 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `supply.assaultCostPerPlatoon` | 2 | SU an attack costs per platoon |
 | `supply.outOfSupplyAttrition` | 0.005 | Health lost per tick at 0 supply (~12 h to collapse) |
 | `supply.convoyCapacity` | 30 | SU per convoy |
+| `supply.convoyPrepMin` | BLUE 0–0, RED 45–75 | Minutes a convoy loads and forms up before it leaves (random in the range) (v0.76) |
+| `baseStatus` | on; amber below 25 % supply | Status rings and lines on the F10 map for own bases (`showOk` for green rings too) (v0.76) |
 | `supply.maxAirlifts` | 2 | Transports in the air per side |
 | `supply.airRestockTicks` / `airRestockCost` | 12 / 5 | One lost aircraft replaced per hour per base, for 5 SU |
 | `liveRadiusKm` | 25 | How close a player must be for units to spawn (v0.57: was 40) |
@@ -1059,6 +1071,7 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `world.missionWind` | per map, 2–7 m/s | The missions' winds at ground / 2000 / 8000 m, from the map's prevailing direction (make_mission.py, v0.56); only with dynamic weather off |
 | `air.extraCap` | BLUE 0, RED 1 | Extra AI CAPs per side over the front-line base nearest the enemy players (v0.66) |
 | `air.sectorCap` / `sectorCapKm` | BLUE 0, RED 2; 40 km | AI CAPs per side over other sectors of the front, at least this far from every other CAP of that side (v0.67) |
+| `air.sweep` | pairs BLUE 0, RED 1; 20 min pause; 40 min; 80 km | Fighter sweeps per side at once, pause after one ends, how long it lasts, how far behind the enemy front it goes / engages (v0.76) |
 | `world.dynamicWeather` | on, 4 versions, 2–4 systems | DCS dynamic weather in the missions; `highChance` per map, `campaignTarget` where the campaign weather heads (v0.60); `variants` weather versions per map, one per daily restart (v0.61) |
 | `world.fogMode` / `fogThin` | "off"; 4 km, 150 m | Campaign fog: off, thin (visibility never below / layer never thicker) or full (v0.72: fog cost players frames) |
 | `ext.samScootShots` / `samMoveCooldown` / `samScootOnHarm` | 3, 1800 s, false | Shoot and scoot: missiles fired before a site moves, seconds between moves, whether a HARM makes it move (v0.72) |

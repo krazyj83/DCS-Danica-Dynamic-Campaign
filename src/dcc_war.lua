@@ -840,6 +840,7 @@ function War:tick()
   self.state.tick = self.state.tick + 1
   self:produce()
   self:produceSupply()
+  if self.launchConvoys then self:launchConvoys() end   -- v0.76: convoys that have formed up leave
   self:advanceMoves()
   self:resolveBattles()
   self:upkeep()

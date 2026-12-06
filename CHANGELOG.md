@@ -6,6 +6,26 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.76.0 — 2026-12-06
+
+**Added**
+- **Base status on the F10 map** (players: show each base's status). The owner sees a ring around every base with
+  a problem and a line saying what: red = it cannot do its job (`RWY CLOSED 2 h 40 min`, `NO SUPPLY`,
+  `UNDER ATTACK`), amber = weakened (`LOW SUPPLY` below 25 % of its cap, `FARP DRY`, `SAM DOWN` / `SAM SUPPRESSED`,
+  `EWR DOWN`). No ring means all well; `baseStatus.showOk = true` adds green rings. Config `baseStatus`.
+- **RED fighter sweeps** (players: RED air only defends). A RED pair pushes across the front toward the BLUE
+  aircraft nearest it (players or AI, up to 80 km behind BLUE's front-line bases), engages anything in the air within
+  80 km on the way in, patrols there and goes home after 40 min; the next one 20 min later. No sweep into an empty
+  sky. Config `air.sweep` (`pairs` per side, BLUE 0). AI sorties can now carry tasks from their first waypoint on.
+
+**Changed**
+- **RED convoys form up before they leave** (players: RED convoys were on the road far too fast). A planned convoy
+  now loads for 45–75 minutes (random) first. The supply is on the trucks at once and counts as on its way, so the
+  AI does not send a second one for the same need; if its base falls meanwhile, the cargo is lost. Waiting convoys
+  are kept in `state.convoyQueue`, survive restarts and are invisible to intel until they leave.
+  `supply.convoyPrepMin` per side (BLUE `{0, 0}`).
+- DCS test plan: new P-212, P-312, P-415 (all in the Røgtest list).
+
 ## 0.75.0 — 2026-11-30
 
 **Added**

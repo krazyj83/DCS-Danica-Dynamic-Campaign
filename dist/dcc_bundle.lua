@@ -1,4 +1,4 @@
--- Danica Dynamic Campaign bundle 0.75.0 (generated - edit the sources, not this file)
+-- Danica Dynamic Campaign bundle 0.76.0 (generated - edit the sources, not this file)
 
 -- >>> src/dcc_config.lua
 do
@@ -12,7 +12,7 @@ do
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.75.0",
+  version         = "0.76.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -70,6 +70,9 @@ DCC.config = {
     convoyCapacity   = 30,    -- SU per truck convoy
     convoyMin        = 8,     -- smallest load worth sending
     convoysPerNode   = 3,     -- convoys a node may have on the road at once
+    convoyPrepMin    = { blue = { 0, 0 }, red = { 45, 75 } },  -- v0.76: minutes (random in this range) from the
+                              --   need being seen to the convoy leaving: the trucks load and form up first
+                              --   (players: RED convoys were on the road far too fast). {0,0} = at once
     airliftCapacity  = 30,    -- SU per airlift
     airliftSpeedKmh  = 350,
     airliftMinKm     = 80,    -- airlifts only for longer hops (or cut-off airbases)
@@ -277,6 +280,10 @@ DCC.config = {
     -- every other CAP of that side, as far apart as possible
     sectorCap         = { blue = 0, red = 2 },
     sectorCapKm       = 40,
+    -- v0.76 (players: RED air only defends): fighter sweeps - a pair pushes across the front toward the enemy's
+    -- aircraft nearest it (players or AI, at most maxKm behind the enemy's front-line bases), engages anything in
+    -- the air within engageKm, and comes home after lifeSec. Another one cooldownMin after the last one ends.
+    sweep             = { pairs = { blue = 0, red = 1 }, cooldownMin = 20, lifeSec = 2400, maxKm = 80, engageKm = 80 },
     creditOnLanding   = true,   -- mission points count once the pilot lands at a friendly base
     cooldownDeaths    = 2,      -- pilot deaths...
     cooldownWindowMin = 60,     -- ...within this many minutes...
@@ -611,6 +618,14 @@ DCC.config = {
 
   -- Drawing (F10 map) -----------------------------------------------------------
   markIdBase       = 7000000,  -- F10 mark ids used by the engine start here
+  -- v0.76 (players: show each base's status on the F10 map): a ring around own bases with a problem - red: runway
+  -- closed, no supply or under attack; amber: low supply, FARP dry, SAM / EWR down - and a line saying what.
+  baseStatus = {
+    enabled = true,
+    showOk = false,             -- true: a green ring around bases without problems too (busier map)
+    lowSupplyShare = 0.25,      -- "LOW SUPPLY" below this share of the base's supply cap
+    ringOffsetM = 700,          -- ring this far outside the base's own circle
+  },
   colours = {
     blue  = { 0.137, 0.451, 0.957, 1.0 },   -- #2373F4
     red   = { 0.875, 0.188, 0.110, 1.0 },   -- #DF301C
@@ -1767,6 +1782,7 @@ function War:tick()
   self.state.tick = self.state.tick + 1
   self:produce()
   self:produceSupply()
+  if self.launchConvoys then self:launchConvoys() end   -- v0.76: convoys that have formed up leave
   self:advanceMoves()
   self:resolveBattles()
   self:upkeep()
@@ -1877,6 +1893,9 @@ function War:incomingSupply(id, side)
   local n = 0
   for _, mv in pairs(self.state.moves) do
     if mv.to == id and mv.side == side and mv.cargo then n = n + mv.cargo * (mv.health or 1) end
+  end
+  for _, q in ipairs(self.state.convoyQueue or {}) do      -- v0.76: forming up - already on its way, for planning
+    if q.to == id and q.side == side then n = n + q.amount end
   end
   -- rounded: the sum runs in hash order, which differs after a restore
   return math.floor(n * 1e6 + 0.5) / 1e6
@@ -2007,6 +2026,60 @@ function War:startCargo(kind, side, from, to, amount)
   return mv
 end
 
+-- v0.76: a planned convoy loads and forms up for supply.convoyPrepMin (45-75 min for RED) before it leaves. The
+-- supply is taken off the origin at once (it is on the trucks); it waits in state.convoyQueue, not in moves, so
+-- nothing sees it on the road before it leaves.
+function War:queueConvoy(side, from, to, amount, front)
+  local range = (S(self).convoyPrepMin or {})[side] or { 0, 0 }
+  local lo, hi = range[1] or 0, range[2] or range[1] or 0
+  if hi <= 0 then
+    local mv = self:startCargo("convoy", side, from, to, amount)
+    if mv and front then mv.front = true end
+    return mv
+  end
+  local ns = self.state.nodes[from]
+  amount = math.min(amount, ns.supply)
+  if amount <= 0 then return nil end
+  ns.supply = ns.supply - amount
+  local minutes = lo + (hi - lo) * self.rng:next()
+  local q = { id = self:newId("q"), side = side, from = from, to = to, amount = amount, front = front or nil,
+              leaves = self.state.tick + math.max(1, math.floor(minutes * 60 / self.cfg.tickSeconds + 0.5)) }
+  self.state.convoyQueue = self.state.convoyQueue or {}
+  table.insert(self.state.convoyQueue, q)
+  return q
+end
+
+-- Convoys whose time has come leave. One whose origin fell is lost with it; one whose destination fell unloads
+-- again at the origin.
+function War:launchConvoys()
+  local queue, keep = self.state.convoyQueue or {}, {}
+  for _, q in ipairs(queue) do
+    if self.state.tick < q.leaves then
+      keep[#keep + 1] = q
+    else
+      local from, to = self.state.nodes[q.from], self.state.nodes[q.to]
+      if from.side ~= q.side then
+        self.state.stats.cargoLost[q.side] = self.state.stats.cargoLost[q.side] + q.amount
+      elseif to.side ~= q.side then
+        from.supply = from.supply + q.amount
+      else
+        from.supply = from.supply + q.amount
+        local mv = self:startCargo("convoy", q.side, q.from, q.to, q.amount)
+        if mv and q.front then mv.front = true end
+        if mv then mv.queued = q.id end
+      end
+    end
+  end
+  self.state.convoyQueue = keep
+end
+
+-- Convoys forming up at a node (v0.76).
+function War:convoysForming(id)
+  local n = 0
+  for _, q in ipairs(self.state.convoyQueue or {}) do if q.from == id then n = n + 1 end end
+  return n
+end
+
 -- A cargo move arrives: friendly destination gets it, anything else loses it.
 function War:deliver(mv)
   local ns = self.state.nodes[mv.to]
@@ -2078,6 +2151,7 @@ function War:planConvoys(side, dist, focus)
     local d, sd = dist[id], sdist[id]
     local out = 0
     for _, mv in pairs(self.state.moves) do if mv.from == id and mv.kind == "convoy" then out = out + 1 end end
+    out = out + self:convoysForming(id)                       -- v0.76: forming-up ones count too
     if ns.side == side and sd ~= 0 and out < cfg.convoysPerNode then
       local surplus = ns.supply - self:supplyKeep(id, dist, sdist)
       if surplus >= cfg.convoyMin then
@@ -2100,8 +2174,8 @@ function War:planConvoys(side, dist, focus)
           end
         end
         if best then
-          local mv = self:startCargo("convoy", side, id, best.id, math.min(surplus, best.room, cfg.convoyCapacity))
-          if mv and dist[best.id] == 1 then mv.front = true end   -- last leg to the front: ambush risk
+          -- v0.76: loads and forms up first (last leg to the front: ambush risk)
+          self:queueConvoy(side, id, best.id, math.min(surplus, best.room, cfg.convoyCapacity), dist[best.id] == 1)
         end
       end
     end
@@ -9054,7 +9128,9 @@ function B.spawnSortie(side, role, kind, target, extra)
                    { id = "EngageTargets", params = { targetTypes = { "Air" }, priority = 0, maxDist = 60000 } },
                    { id = "Orbit", params = { pattern = "Circle", altitude = alt, speed = 220 } } })
   end
-  data.route = { points = { waypoint(sp.x, sp.z, alt, 220, combo({})), waypoint(target.x, target.z, alt, 220, task) } }
+  -- v0.76: extra.enroute - tasks from the first waypoint on (a sweep fights its way in, not only at the target)
+  data.route = { points = { waypoint(sp.x, sp.z, alt, 220, combo(extra and extra.enroute or {})),
+                            waypoint(target.x, target.z, alt, 220, task) } }
   local s, err = pcall(coalition.addGroup, B.countryId(side), Group.Category.AIRPLANE, data)
   if not s then U.log("AI sortie spawn failed: %s", tostring(err)); return nil end
   B.war:airTake(side, role, #data.units)
@@ -11808,6 +11884,78 @@ function B.planSectorCap()
       have = have + 1
     end
   end
+end
+
+-- ===========================================================================
+-- 4d. Fighter sweep (v0.76): a pair pushes into the enemy's airspace (players: RED air only defends)
+-- ===========================================================================
+local function SW() return AC().sweep or {} end
+
+-- Where to sweep: the enemy aircraft in the air nearest the side's front (players first, then AI sorties), at most
+-- sweep.maxKm behind the enemy's front-line bases. nil when the enemy has nothing flying near the front.
+function B.sweepTarget(side)
+  local war, enemy = B.war, otherSide(side)
+  local fronts = {}
+  for _, id in ipairs(war.T.order) do
+    if war.state.nodes[id].side == enemy and frontLine(war, id, enemy) and B.nodePos[id] then
+      fronts[#fronts + 1] = B.nodePos[id]
+    end
+  end
+  if #fronts == 0 then return nil end
+  local planes = {}
+  for _, u in ipairs(ok(coalition.getPlayers, B.COAL[enemy]) or {}) do
+    if alive(u) and ok(u.inAir, u) then planes[#planes + 1] = ok(u.getPoint, u) end
+  end
+  for gname, s in pairs(B.sorties) do
+    if s.side == enemy then
+      local g = ok(Group.getByName, gname)
+      local u = g and ok(g.getUnit, g, 1)
+      if alive(u) then planes[#planes + 1] = ok(u.getPoint, u) end
+    end
+  end
+  local maxM, best, bestD = (SW().maxKm or 80) * 1000, nil, nil
+  for _, p in ipairs(planes) do
+    if p then
+      local d = math.huge
+      for _, f in ipairs(fronts) do d = math.min(d, math.sqrt((f.x - p.x) ^ 2 + (f.z - p.z) ^ 2)) end
+      if d <= maxM and (not bestD or d < bestD) then best, bestD = { x = p.x, y = p.y, z = p.z }, d end
+    end
+  end
+  return best
+end
+
+B.sweepNext = B.sweepNext or {}
+function B.planSweeps()
+  local now = timer.getTime()
+  for _, side in ipairs(SIDES) do
+    local want = (SW().pairs or {})[side] or 0
+    local have = 0
+    for _, s in pairs(B.sorties) do if s.side == side and s.kind == "SWEEP" then have = have + 1 end end
+    if have > 0 then B.sweepNext[side] = now + (SW().cooldownMin or 20) * 60 end   -- the pause starts when it ends
+    if have < want and now >= (B.sweepNext[side] or 0) then
+      local target = B.sweepTarget(side)
+      if target then
+        local engage = { { id = "EngageTargets", key = "CAP",
+                           params = { targetTypes = { "Air" }, priority = 0, maxDist = (SW().engageKm or 80) * 1000 } } }
+        local g = B.spawnSortie(side, "fighter", "CAP", target, {
+          life = SW().lifeSec or 2400, enroute = engage,
+          task = { engage[1], { id = "Orbit", params = { pattern = "Race-Track", altitude = 7000, speed = 240 } } } })
+        if g and B.sorties[g] then
+          B.sorties[g].kind = "SWEEP"
+          B.sweepNext[side] = now + (SW().cooldownMin or 20) * 60
+          U.log("AI %s fighter sweep %s toward %.0f, %.0f", side, g, target.x, target.z)
+        end
+      end
+    end
+  end
+end
+
+local basePlanAir2 = B.planAir
+function B.planAir()
+  basePlanAir2()
+  if not online() then return end
+  local s, err = pcall(B.planSweeps)
+  if not s then U.log("ERROR fighter sweep: %s", tostring(err)) end
 end
 
 -- ===========================================================================
@@ -18072,6 +18220,58 @@ function B.drawOps(newMark, toVec3)
     if p then
       trigger.action.textToAll(-1, newMark(), { x = p.x - 2500, y = p.y, z = p.z + 2500 }, DCC.config.colours.closed,
         { 0, 0, 0, 0.5 }, 13, true, "RUNWAY CLOSED - opens in " .. B.runwayOpensIn(id))
+    end
+  end
+end
+
+-- v0.76 (players: show each base's status on the F10 map): a ring around every own base that has a problem -
+-- red when it cannot do its job (runway closed, no supply, under attack), amber when it is weakened (low supply,
+-- FARP dry, SAM or EWR down) - and a short line under the base's strength saying what. Own side only (the enemy
+-- sees the runway label above). Bases without problems get a green ring only with baseStatus.showOk.
+local function BS() return DCC.config.baseStatus or {} end
+
+function B.baseStatus(id)
+  local war = B.war
+  local ns = war.state.nodes[id]
+  local out, level = {}, 0
+  local function add(txt, lvl) out[#out + 1] = txt; level = math.max(level, lvl) end
+  if B.closedRunways()[id] then add("RWY CLOSED " .. B.runwayOpensIn(id), 2) end
+  for _, mv in pairs(war.state.moves) do
+    if mv.kind == "assault" and mv.to == id and mv.side ~= ns.side and mv.status == "fighting" then
+      add("UNDER ATTACK", 2)
+      break
+    end
+  end
+  if ns.outOfSupply then add("NO SUPPLY", 2)
+  elseif (ns.supply or 0) < war:supplyCap(id) * (BS().lowSupplyShare or 0.25) then add("LOW SUPPLY", 1) end
+  if war.farpAt and war:farpAt(id) and war:farpStock(id) <= 0 then add("FARP DRY", 1) end
+  if ns.sam and ns.sam.status == "destroyed" then add("SAM DOWN", 1)
+  elseif ns.sam and ns.sam.status == "suppressed" then add("SAM SUPPRESSED", 1) end
+  if ns.ewr and ns.ewr.status == "destroyed" then add("EWR DOWN", 1) end
+  return level, out
+end
+
+local baseDrawOps2 = B.drawOps
+function B.drawOps(newMark, toVec3)
+  baseDrawOps2(newMark, toVec3)
+  local war, c = B.war, BS()
+  if c.enabled == false then return end
+  local cols = { [0] = c.okColour or { 0.2, 0.8, 0.2, 0.9 }, [1] = c.warnColour or { 1.0, 0.75, 0.0, 1.0 },
+                 [2] = c.badColour or { 1.0, 0.15, 0.15, 1.0 } }
+  for _, id in ipairs(war.T.order) do
+    local ns, tn, p = war.state.nodes[id], war.T.nodes[id], B.nodePos[id]
+    if p and (ns.side == "blue" or ns.side == "red") then
+      local level, what = B.baseStatus(id)
+      if level > 0 or c.showOk then
+        local r = (tn.depot and 3500 or 2500) + (c.ringOffsetM or 700)
+        local col = cols[level]
+        trigger.action.circleToAll(B.COAL[ns.side], newMark(), { x = p.x, y = p.y, z = p.z }, r, col,
+          { col[1], col[2], col[3], 0 }, level == 2 and 1 or 2, true)
+        if #what > 0 then
+          trigger.action.textToAll(B.COAL[ns.side], newMark(), { x = p.x - r - 1400, y = p.y, z = p.z - 2000 }, col,
+            { 0, 0, 0, 0.45 }, 11, true, table.concat(what, " | "))
+        end
+      end
     end
   end
 end

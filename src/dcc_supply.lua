@@ -55,6 +55,9 @@ function War:incomingSupply(id, side)
   for _, mv in pairs(self.state.moves) do
     if mv.to == id and mv.side == side and mv.cargo then n = n + mv.cargo * (mv.health or 1) end
   end
+  for _, q in ipairs(self.state.convoyQueue or {}) do      -- v0.76: forming up - already on its way, for planning
+    if q.to == id and q.side == side then n = n + q.amount end
+  end
   -- rounded: the sum runs in hash order, which differs after a restore
   return math.floor(n * 1e6 + 0.5) / 1e6
 end
@@ -184,6 +187,60 @@ function War:startCargo(kind, side, from, to, amount)
   return mv
 end
 
+-- v0.76: a planned convoy loads and forms up for supply.convoyPrepMin (45-75 min for RED) before it leaves. The
+-- supply is taken off the origin at once (it is on the trucks); it waits in state.convoyQueue, not in moves, so
+-- nothing sees it on the road before it leaves.
+function War:queueConvoy(side, from, to, amount, front)
+  local range = (S(self).convoyPrepMin or {})[side] or { 0, 0 }
+  local lo, hi = range[1] or 0, range[2] or range[1] or 0
+  if hi <= 0 then
+    local mv = self:startCargo("convoy", side, from, to, amount)
+    if mv and front then mv.front = true end
+    return mv
+  end
+  local ns = self.state.nodes[from]
+  amount = math.min(amount, ns.supply)
+  if amount <= 0 then return nil end
+  ns.supply = ns.supply - amount
+  local minutes = lo + (hi - lo) * self.rng:next()
+  local q = { id = self:newId("q"), side = side, from = from, to = to, amount = amount, front = front or nil,
+              leaves = self.state.tick + math.max(1, math.floor(minutes * 60 / self.cfg.tickSeconds + 0.5)) }
+  self.state.convoyQueue = self.state.convoyQueue or {}
+  table.insert(self.state.convoyQueue, q)
+  return q
+end
+
+-- Convoys whose time has come leave. One whose origin fell is lost with it; one whose destination fell unloads
+-- again at the origin.
+function War:launchConvoys()
+  local queue, keep = self.state.convoyQueue or {}, {}
+  for _, q in ipairs(queue) do
+    if self.state.tick < q.leaves then
+      keep[#keep + 1] = q
+    else
+      local from, to = self.state.nodes[q.from], self.state.nodes[q.to]
+      if from.side ~= q.side then
+        self.state.stats.cargoLost[q.side] = self.state.stats.cargoLost[q.side] + q.amount
+      elseif to.side ~= q.side then
+        from.supply = from.supply + q.amount
+      else
+        from.supply = from.supply + q.amount
+        local mv = self:startCargo("convoy", q.side, q.from, q.to, q.amount)
+        if mv and q.front then mv.front = true end
+        if mv then mv.queued = q.id end
+      end
+    end
+  end
+  self.state.convoyQueue = keep
+end
+
+-- Convoys forming up at a node (v0.76).
+function War:convoysForming(id)
+  local n = 0
+  for _, q in ipairs(self.state.convoyQueue or {}) do if q.from == id then n = n + 1 end end
+  return n
+end
+
 -- A cargo move arrives: friendly destination gets it, anything else loses it.
 function War:deliver(mv)
   local ns = self.state.nodes[mv.to]
@@ -255,6 +312,7 @@ function War:planConvoys(side, dist, focus)
     local d, sd = dist[id], sdist[id]
     local out = 0
     for _, mv in pairs(self.state.moves) do if mv.from == id and mv.kind == "convoy" then out = out + 1 end end
+    out = out + self:convoysForming(id)                       -- v0.76: forming-up ones count too
     if ns.side == side and sd ~= 0 and out < cfg.convoysPerNode then
       local surplus = ns.supply - self:supplyKeep(id, dist, sdist)
       if surplus >= cfg.convoyMin then
@@ -277,8 +335,8 @@ function War:planConvoys(side, dist, focus)
           end
         end
         if best then
-          local mv = self:startCargo("convoy", side, id, best.id, math.min(surplus, best.room, cfg.convoyCapacity))
-          if mv and dist[best.id] == 1 then mv.front = true end   -- last leg to the front: ambush risk
+          -- v0.76: loads and forms up first (last leg to the front: ambush risk)
+          self:queueConvoy(side, id, best.id, math.min(surplus, best.room, cfg.convoyCapacity), dist[best.id] == 1)
         end
       end
     end
