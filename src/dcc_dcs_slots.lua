@@ -418,3 +418,43 @@ function B.init(war, theater, catalog)
   baseInit(war, theater, catalog)
   B.removed, B.slotSweepAt, B.runwayKey, B.lastHit = {}, nil, nil, {}
 end
+
+-- v0.77 (players: base status before take-off - the kneeboard is baked into the .miz and cannot change while the
+-- mission runs, so it comes as a message at spawn and in Campaign status instead).
+function B.baseStatusLine(id)
+  local level, what = B.baseStatus(id)
+  if level == 0 then return "OK" end
+  return table.concat(what, ", ")
+end
+
+local baseReg3 = B.registerPlayer
+function B.registerPlayer(u)
+  local p = baseReg3(u)
+  if p and p.gid and not p.ground and p.home and B.war.state.nodes[p.home]
+      and B.war.state.nodes[p.home].side == p.side then
+    local war, bad = B.war, 0
+    for _, id in ipairs(war.T.order) do
+      if war.state.nodes[id].side == p.side and B.baseStatus(id) > 0 then bad = bad + 1 end
+    end
+    pcall(trigger.action.outTextForGroup, p.gid, string.format("BASE STATUS - %s: %s%s", war:nodeName(p.home),
+      B.baseStatusLine(p.home), bad > 0 and string.format("  (%d of your bases have problems: F10 > Campaign status)", bad)
+      or ""), 20)
+  end
+  return p
+end
+
+local baseStatusLines2 = B.opsStatusLines
+function B.opsStatusLines(side)
+  local lines = baseStatusLines2(side)
+  local war, bad = B.war, {}
+  for _, id in ipairs(war.T.order) do
+    if war.state.nodes[id].side == side then
+      local level = B.baseStatus(id)
+      if level > 0 then
+        bad[#bad + 1] = string.format("%s%s (%s)", level == 2 and "!! " or "", war:nodeName(id), B.baseStatusLine(id))
+      end
+    end
+  end
+  lines[#lines + 1] = #bad > 0 and ("Bases with problems: " .. table.concat(bad, "; ")) or "Bases with problems: none"
+  return lines
+end

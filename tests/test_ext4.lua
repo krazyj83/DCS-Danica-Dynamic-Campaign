@@ -235,7 +235,7 @@ end
 for _, f in ipairs({ "dcc_persist", "dcc_dcs", "dcc_dcs_supply", "dcc_dcs_ops", "dcc_dcs_intel", "dcc_dcs_radar",
                      "dcc_dcs_world", "dcc_dcs_jtac", "dcc_dcs_public", "dcc_dcs_air", "dcc_dcs_ground",
                      "dcc_dcs_ext_air", "dcc_dcs_ext_ground", "dcc_dcs_ext2", "dcc_dcs_ext3", "dcc_dcs_ext4", "dcc_dcs_ext5",
-                     "dcc_dcs_armoury", "dcc_dcs_admin", "dcc_dcs_srs", "dcc_dcs_stats", "dcc_dcs_slots", "dcc_dcs_stock", "dcc_dcs_farpsite", "dcc_main" }) do
+                     "dcc_dcs_armoury", "dcc_dcs_admin", "dcc_dcs_srs", "dcc_dcs_stats", "dcc_dcs_slots", "dcc_dcs_stock", "dcc_dcs_farpsite", "dcc_dcs_ext6", "dcc_main" }) do
   dofile(DCC_ROOT .. "/src/" .. f .. ".lua")
 end
 local errors = 0
@@ -1005,8 +1005,114 @@ print(" Base status on the F10 map (v0.76)")
   war.state.moves.tst = { id = "tst", kind = "assault", side = "red", from = id, to = id, platoons = {}, status = "fighting",
                           progress = 1, km = 1 }
   check("under attack: red", B.baseStatus(id) == 2 and select(2, B.baseStatus(id))[1] == "UNDER ATTACK")
+  local st = table.concat(B.opsStatusLines("blue"), "\n")
+  check("v0.77: Campaign status lists bases with problems (red ones marked !!)",
+    st:find("Bases with problems: ", 1, true) ~= nil and st:find("!! " .. war:nodeName(id) .. " (UNDER ATTACK", 1, true) ~= nil, st)
+  local pl = MOCK.spawnPlayer(BLUE, "F-16C_50", B.nodePos[id].x, B.nodePos[id].z, "StatusPilot")
+  local pr = B.registerPlayer(pl)
+  local msg = MOCK.texts[#MOCK.texts] or ""
+  check("v0.77: at spawn the pilot gets his base's status", pr and pr.home == id
+    and msg:find("BASE STATUS - " .. war:nodeName(id) .. ": UNDER ATTACK", 1, true) ~= nil, msg)
   war.state.moves.tst = nil
   ns.supply, ns.outOfSupply, ns.ewr = keep.supply, keep.out, keep.ewr
+end)()
+
+print(" v0.77: difficulty, threats, retaliation, damaged AI, armour vs helicopters")
+;(function()
+  -- a BLUE base, its position, and a mission there (missionPos stubbed: the board's own positions are tested elsewhere)
+  local bid
+  for _, id in ipairs(war.T.order) do if war.state.nodes[id].side == "blue" and war:farpAt(id) then bid = id; break end end
+  local bp = B.nodePos[bid]
+  local realPos, realContacts = B.missionPos, war.state.contacts.blue
+  local tpos = { x = bp.x + 2000, z = bp.z }
+  B.missionPos = function() return tpos end
+  war.state.contacts.blue = {}
+  local m = { id = "mtest", type = "CAS", label = "test target", target = bid, node = bid, taken = {} }
+  local d, why = B.missionDifficulty("blue", m)
+  check("difficulty: behind your lines, nothing known nearby - EASY", d == "EASY", tostring(d) .. " " .. tostring(why))
+  war:addContact("blue", "g:test", { kind = "garrison", node = bid, source = "visual", label = "9 vehicles seen",
+                                     pos = { x = tpos.x + 3000, z = tpos.z } })
+  d, why = B.missionDifficulty("blue", m)
+  check("...known vehicles 3 km away - MEDIUM, and named", d == "MEDIUM" and why:find("9 vehicles seen 3 km N", 1, true) ~= nil,
+    tostring(why))
+  war:addContact("blue", "sam:test", { kind = "sam", node = bid, source = "elint", pos = { x = tpos.x, z = tpos.z + 15000 },
+                                       label = "SAM site" })
+  d, why = B.missionDifficulty("blue", m)
+  check("...a known SAM site 15 km away - HARD", d == "HARD" and why:find("SAM site 15 km E", 1, true) ~= nil, tostring(why))
+  local helo = MOCK.spawnPlayer(BLUE, "UH-60L", bp.x, bp.z, "HeloRookie", true)
+  local hp = B.registerPlayer(helo)
+  check("...[H] on the board", B.diffTag(hp, m) == " [H]")
+  local nTexts = #MOCK.texts
+  B.brief(hp, m)
+  local briefText = ""
+  for i = nTexts + 1, #MOCK.texts do briefText = briefText .. "\n" .. tostring(MOCK.texts[i]) end
+  check("...the briefing: difficulty, the threats, and a helicopter warning", briefText:find("Difficulty: HARD", 1, true)
+    and briefText:find("THREAT: 9 vehicles seen 3 km N", 1, true) and briefText:find("Helicopters: stay out of gun range", 1, true)
+    and true or false, briefText)
+  check("...and a rookie is pointed to EASY missions", briefText:find("ROOKIE: this one is HARD", 1, true) ~= nil)
+  B.missionPos, war.state.contacts.blue = realPos, realContacts
+
+  -- retaliation: kills by a pilot from that base build RED's grudge against it; the strike warns BLUE
+  check("the helicopter's home is the BLUE base", hp.home == bid)
+  local function redTruck(i)
+    return setmetatable({ name = "DCC_c9" .. i .. "_1", coal = 1, alive = true, group = { category = 2 } }, MOCK.UnitMT)
+  end
+  for i = 1, DCC.config.air.retaliation.threshold do
+    MOCK.fire({ id = world.event.S_EVENT_KILL, initiator = helo, target = redTruck(i) })
+  end
+  local rt = war:retaliationTarget("red")
+  check("retaliation: RED's convoy losses to raiders from " .. bid .. " make it RED's target", rt and rt.node == bid, rt and rt.node)
+  nTexts = #MOCK.texts
+  local pk = B.launchStrike("red")
+  local warned = false
+  for i = nTexts + 1, #MOCK.texts do if tostring(MOCK.texts[i]):find("INTEL: RED is sending a strike package against "
+    .. war:nodeName(bid), 1, true) then warned = true end end
+  check("...a strike package goes there, and BLUE is warned", pk and pk.target.node == bid and warned)
+
+  -- damaged AI out of sight: removed, the player who hit it gets the kill
+  local realLife0 = MOCK.UnitMT.getLife0
+  MOCK.UnitMT.getLife0 = function() return 100 end
+  local gname = B.spawnSortie("red", "fighter", "CAP", { x = bp.x - 300000, y = 0, z = bp.z }, { life = 3600 })
+  local grp = gname and MOCK.groups[gname]
+  local hurt = grp and grp.units[1]
+  check("damaged AI: a RED sortie for the test", hurt ~= nil)
+  hurt.x, hurt.z = bp.x - 400000, bp.z
+  hurt.getLife = function() return 40 end
+  local viperKey = B.players[viper:getName()] and B.players[viper:getName()].key
+  local before = DCC.pilots:get(viperKey).kills_air or 0
+  MOCK.fire({ id = world.event.S_EVENT_HIT, initiator = viper, target = hurt })
+  local n = B.sweepDamagedAi()
+  check("...at 40 % life, nobody within 15 km: removed", n == 1 and hurt.destroyed == true)
+  check("...the pilot who hit it gets the kill", (DCC.pilots:get(viperKey).kills_air or 0) == before + 1
+    and tostring(MOCK.texts[#MOCK.texts]):find("SPLASH", 1, true) ~= nil)
+  local near = grp.units[2]
+  check("...(its wingman for the next check)", near ~= nil)
+  near.x, near.z = viper.x + 5000, viper.z
+  near.getLife = function() return 40 end
+  check("...one a player can see (5 km) stays", B.sweepDamagedAi() == 0 and not near.destroyed)
+  grp:destroy()
+  B.pollSorties()
+  MOCK.UnitMT.getLife0 = realLife0
+
+  -- armour holds fire on aircraft until closer
+  local realHas = MOCK.UnitMT.hasAttribute
+  MOCK.UnitMT.hasAttribute = function(self, a) return self.attrs ~= nil and self.attrs[a] == true end
+  check("armour vs air: no option in this DCS - skipped, no error", B.restrictArmourVsAir("nothing") == false)
+  AI.Option.Ground.id.AC_ENGAGEMENT_RANGE_RESTRICTION = 24
+  local function ground(name, attrs)
+    local gg = coalition.addGroup(0, Group.Category.GROUND, { name = name, units = {
+      { name = name .. "_1", type = "T-72B", x = bp.x - 60000, y = bp.z } } })
+    gg.units[1].attrs = attrs
+    return gg
+  end
+  local tank = ground("DCC_test_tanks", { Tanks = true })
+  local aaa = ground("DCC_test_shilka", { Tanks = true, ["Air Defence"] = true })
+  MOCK.advance(2)
+  check("...a tank group fires at aircraft within armourVsAirPct of its range", tank.options and tank.options[24]
+    == DCC.config.ground.armourVsAirPct)
+  check("...AAA / SAMs keep their full range", not (aaa.options and aaa.options[24]))
+  AI.Option.Ground.id.AC_ENGAGEMENT_RANGE_RESTRICTION = nil
+  MOCK.UnitMT.hasAttribute = realHas
 end)()
 
 print(" New pilots (v0.69)")

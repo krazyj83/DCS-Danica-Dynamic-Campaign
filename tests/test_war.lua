@@ -227,6 +227,44 @@ do
     check("...forming convoys survive a save and restore", #(r.state.convoyQueue or {}) == #(wq.state.convoyQueue or {}))
   end
 
+  -- v0.77 (players: RED should hit back): grudge against the base the raiders fly from -> strike package there
+  do
+    local wr = DCC.War.new(T, C, cfg, 77)
+    local rc = cfg.air.retaliation
+    local bfarp, bair
+    for _, id in ipairs(wr.T.order) do
+      local ns = wr.state.nodes[id]
+      if ns.side == "blue" and wr:farpAt(id) and not bfarp then bfarp = id end
+      if ns.side == "blue" and wr.T.nodes[id].kind == "airbase" and not wr:farpAt(id) and not bair then bair = id end
+    end
+    check("v0.77: retaliation on for RED, off for BLUE", rc.sides.red == true and not rc.sides.blue)
+    for _ = 1, rc.threshold - 1 do wr:addGrudge("red", bfarp, "convoy") end
+    check("...below the threshold: no retaliation yet", wr:retaliationTarget("red") == nil)
+    wr:addGrudge("red", bfarp, "convoy")
+    local t = wr:retaliationTarget("red")
+    check("...at the threshold: the FARP the raiders fly from", t and t.node == bfarp and t.kind == "farp" and t.retaliation)
+    check("...and the next strike package goes there", wr:pickStrikeTarget("red").node == bfarp)
+    wr:addGrudge("blue", wr.T.order[1], "convoy")
+    check("...BLUE keeps no grudges", wr:grudgeOf("blue", wr.T.order[1]) == 0)
+    local g0 = wr:grudgeOf("red", bfarp)
+    for _ = 1, rc.halfLifeH * 3600 / cfg.tickSeconds do wr.state.tick = wr.state.tick + 1 end
+    check("...a grudge halves every halfLifeH hours", math.abs(wr:grudgeOf("red", bfarp) - g0 / 2) < 0.01)
+    wr:addGrudge("red", bfarp, "sam"); wr:addGrudge("red", bfarp, "sam")
+    local pk = wr:packageLaunched("red", "strike", wr:pickStrikeTarget("red"))
+    check("...launching clears the grudge", pk and wr:grudgeOf("red", bfarp) == 0 and wr:retaliationTarget("red") == nil)
+    wr:packageArrived(pk.id)
+    check("...and when it gets through, the FARP is gone", not wr:farpAt(bfarp))
+    if bair then
+      for _ = 1, rc.threshold do wr:addGrudge("red", bair, "convoy") end
+      local ta = wr:retaliationTarget("red")
+      check("...an airfield: its runway", ta and ta.node == bair and ta.kind == "runway")
+      local pa = wr:packageLaunched("red", "strike", ta)
+      wr:packageArrived(pa.id)
+      check("...closed when the package gets through", wr:runwayClosed(bair))
+    end
+    check("invariants after retaliation", invariants(wr))
+  end
+
   -- An assault cannot be launched from a node with no supply.
   local w2 = DCC.War.new(T, C, cfg, 4)
   for _, ns in pairs(w2.state.nodes) do if ns.side == "blue" then ns.supply = 0 end end

@@ -42,6 +42,7 @@ dofile(DCC_ROOT .. "/src/dcc_dcs_stats.lua")
 dofile(DCC_ROOT .. "/src/dcc_dcs_slots.lua")
 dofile(DCC_ROOT .. "/src/dcc_dcs_stock.lua")
 dofile(DCC_ROOT .. "/src/dcc_dcs_farpsite.lua")
+dofile(DCC_ROOT .. "/src/dcc_dcs_ext6.lua")
 dofile(DCC_ROOT .. "/src/dcc_main.lua")
 
 local errors = 0
