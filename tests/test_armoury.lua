@@ -176,6 +176,25 @@ check("FARP list: both Hellfires, APKWS, Hydra, Stinger, CH-47 door guns, launch
 check("...not the C-802, Mk-82 or the MiG-21's PTB-800", not B.farpWeapon("weapons.missiles.C_802AK")
   and not B.farpWeapon("weapons.bombs.Mk_82") and not B.farpWeapon("weapons.droptanks.PTB_800_MIG21"))
 check("airbases keep 100", wh.items["weapons.missiles.AIM_120C"] == stock.advanced)
+-- v0.78 (team: FCR on the FARPs): the AH-64D's radar, whatever DCS calls it in the warehouse
+local fcrOk = true
+for _, n in ipairs({ "weapons.containers.AH-64D_FCR", "weapons.adapters.AN_APG-78", "weapons.containers.APG_78",
+                     "Longbow FCR" }) do
+  if not B.farpWeapon(n) then fcrOk = false; print("    FCR not matched: " .. n) end
+end
+check("v0.78: the FCR (AH-64D radar) is a FARP item", fcrOk)
+local stray = {}
+for _, n in ipairs(B.arm.names) do
+  local l = n:lower()
+  if B.farpWeapon(n) and not (l:find("fcr", 1, true) or l:find("apg", 1, true) or l:find("longbow", 1, true)) then
+    local before = false
+    for _, p in ipairs(DCC.config.world.farpWeaponMatch) do
+      if p ~= "fcr" and p ~= "apg-78" and p ~= "apg_78" and p ~= "apg78" and p ~= "longbow" and l:find(p, 1, true) then before = true end
+    end
+    if not before then stray[#stray + 1] = n end
+  end
+end
+check("...and the new FCR patterns pull nothing else onto the FARP shelves", #stray == 0, table.concat(stray, ", "))
 
 print("No recall in warehouse mode")
 local viper = MOCK.spawnPlayer(2, "F-16C_50", MOCK.airbases[B.airbases.kutaisi].p.x, MOCK.airbases[B.airbases.kutaisi].p.z, "Morten")

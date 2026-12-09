@@ -47,3 +47,23 @@ class UH_60L(HelicopterType):
 
 
 MOD_TYPES = [A_4E_C, UH_60L]
+
+
+# v0.78: official DCS modules newer than pydcs (not mods: always in the mission). Only the type name matters -
+# they are dynamic spawn only (catalog fixedSlotSkip), so DCS sets up the slot, radios and pylons itself.
+class F_104G(PlaneType):
+    id = "F-104G"                # Aerges F-104G Starfighter, early access 9 Dec 2026
+    flyable = True
+    height = 4.09
+    width = 6.68
+    length = 16.66
+    fuel_max = 2640
+    max_speed = 2330
+    radio_frequency = 251
+    pylons = set()
+    tasks = [task.CAP, task.Intercept, task.GroundAttack]
+    task_default = task.CAP
+    name = "F-104G"
+
+
+NEW_TYPES = [F_104G]

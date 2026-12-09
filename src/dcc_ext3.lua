@@ -471,3 +471,69 @@ function War:opsTick()
     end
   end
 end
+
+-- ===========================================================================
+-- v0.78: Troops on the carriers (team: pick up troops from the LHA and CVN). Each carrier holds a pool of
+-- ctld.shipTroops.pool platoons for transport helicopters (and the Hercules); it refills one platoon at a time,
+-- from empty to full in refillHours. Taken troops are new platoons of the own base nearest the ship, carried at
+-- once - like the marines above - so dropping them works exactly like troops from a base.
+-- ===========================================================================
+local function ST(self) return self.cfg.ctld.shipTroops or {} end
+
+local function shipTroopRec(self, shipId)
+  local c = ST(self)
+  self.state.shipTroops = self.state.shipTroops or {}
+  local r = self.state.shipTroops[shipId]
+  if not r then
+    r = { n = c.pool or 10, tick = self.state.tick }
+    self.state.shipTroops[shipId] = r
+  end
+  local pool = c.pool or 10
+  local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool    -- ticks per platoon
+  if r.n >= pool then
+    r.n, r.tick = pool, self.state.tick
+  elseif per > 0 then
+    local add = math.floor((self.state.tick - r.tick) / per)
+    if add > 0 then
+      r.n = math.min(pool, r.n + add)
+      r.tick = (r.n >= pool) and self.state.tick or (r.tick + add * per)
+    end
+  end
+  return r
+end
+
+-- Platoons a ship can give now, and minutes until the next one (nil when full).
+function War:shipTroopsLeft(shipId)
+  local r = shipTroopRec(self, shipId)
+  local c = ST(self)
+  local pool = c.pool or 10
+  if r.n >= pool then return r.n, nil end
+  local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool
+  return r.n, math.max(1, math.ceil((r.tick + per - self.state.tick) * self.cfg.tickSeconds / 60))
+end
+
+function War:shipHasTroops(shipId)
+  local s = shipSpec(self, shipId)
+  local c = ST(self)
+  return s ~= nil and c.enabled ~= false and (c.kinds or { carrier = true })[s.kind or ""] == true and self:shipUp(shipId)
+end
+
+-- n platoons leave the ship with a helicopter: new platoons of `home`, carried by `by`. nil if the pool is short.
+function War:takeShipTroops(side, shipId, n, home, by)
+  local s = shipSpec(self, shipId)
+  if not s or s.side ~= side or not self:shipHasTroops(shipId) then return nil end
+  if not home or not self.state.nodes[home] or self.state.nodes[home].side ~= side then return nil end
+  local r = shipTroopRec(self, shipId)
+  if r.n < n then return nil end
+  local was = r.n
+  r.n = r.n - n
+  if was >= (ST(self).pool or 10) then r.tick = self.state.tick end   -- the refill clock starts now
+  local pids = {}
+  for _ = 1, n do
+    local pid = self:newPlatoon(side, "MECH_PLT", home)
+    if self:carryPlatoon(pid, by) then pids[#pids + 1] = pid end
+  end
+  self:log("ship_troops", side, string.format("%d platoon(s) of troops leave %s by helicopter (%d left)", n, s.name, r.n),
+    { node = home })
+  return pids
+end

@@ -282,6 +282,90 @@ check("captured town: its zone now RED", tzz and tzz.coalition == RED)
 war.state.nodes[town].side = "blue"
 B.opsPoll()
 
+print("Troops from the carriers (v0.78)")
+;(function()
+  -- team: pick up troops from the LHA and CVN - a pool of 10 per ship, refilled over 12 h
+  local lha
+  for _, sh in ipairs(war.theater.naval) do if sh.id == "lha" then lha = sh end end
+  local sp = { x = kp.x - 60000, z = kp.z - 20000 }
+  coalition.addGroup(80, Group.Category.SHIP, { name = "DCC_NAVAL_lha", units = {
+    { name = "DCC_NAVAL_lha_1", type = "LHA_Tarawa", x = sp.x, y = sp.z } } })
+  B.naval = B.naval or {}
+  B.naval.lha = { group = "DCC_NAVAL_lha", side = "blue", leg = 0, start = { x = sp.x, y = 0, z = sp.z }, turned = 0 }
+  B.ctldSyncShipZones()
+  local rec = B.ctld.ships.lha
+  local sz = rec and zm:getTroopZone(rec.trz)
+  check("a CTLD troop zone rides the LHA", sz ~= nil and B.ctld.shipZone[rec.name] == "lha" and sz.coalition == BLUE)
+  local pool = DCC.config.ctld.shipTroops.pool
+  check("...with a pool of 10 platoons", war:shipTroopsLeft("lha") == pool and pool == 10)
+  local huey = MOCK.spawnPlayer(BLUE, "UH-1H", sp.x + 50, sp.z, "Deckhand", true)
+  local hp = B.players[huey:getName()]
+  local okShip = tm:embarkFromTroopZone(huey, sz, std)
+  check("troops board on the LHA", okShip == true and #hp.troops == 1 and war:shipTroopsLeft("lha") == pool - 1,
+    tostring(okShip) .. " " .. #hp.troops .. " " .. war:shipTroopsLeft("lha"))
+  local pl = war.state.platoons[hp.troops[1]]
+  check("...a new BLUE platoon, carried by the pilot", pl and pl.side == "blue" and war.state.carried[hp.troops[1]] ~= nil)
+  local hook = MOCK.spawnPlayer(BLUE, "CH-47Fbl1", sp.x + 80, sp.z, "DeckChinook", true)
+  check("a Chinook takes 3", tm:embarkFromTroopZone(hook, sz, big) == true and war:shipTroopsLeft("lha") == pool - 4)
+  war.state.shipTroops.lha.n = 0
+  war.state.shipTroops.lha.tick = war.state.tick
+  local h2 = MOCK.spawnPlayer(BLUE, "UH-1H", sp.x + 60, sp.z + 30, "LateHuey", true)
+  local refused = tm:embarkFromTroopZone(h2, sz, std) == false
+  check("an empty ship says no, and when the next platoon is ready", refused
+    and tostring(MOCK.texts[#MOCK.texts]):find("next is ready in", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
+  local perTicks = DCC.config.ctld.shipTroops.refillHours * 3600 / DCC.config.tickSeconds / pool
+  war.state.tick = war.state.tick + math.ceil(perTicks)
+  check("...one platoon back after refillHours / pool (72 min)", war:shipTroopsLeft("lha") == 1, war:shipTroopsLeft("lha"))
+  war.state.tick = war.state.tick + math.ceil(perTicks * pool)
+  check("...full again after 12 h, never more than 10", war:shipTroopsLeft("lha") == pool)
+  local red = MOCK.spawnPlayer(RED, "Mi-8MT", sp.x + 40, sp.z - 40, "Ivan", true)
+  check("RED cannot take troops from the LHA", tm:embarkFromTroopZone(red, sz, std) == false and war:shipTroopsLeft("lha") == pool)
+  -- v0.78 (team: highlight the pickup zones): drawn while a troop-lift pilot of the side is up
+  check("troop lift types: Huey, Chinook, Hercules - not the Apache", B.ctldTroopsOk({ type = "UH-1H" })
+    and B.ctldTroopsOk({ type = "CH-47Fbl1" }) and B.ctldTroopsOk({ type = "C-130J-30" })
+    and not B.ctldTroopsOk({ type = "AH-64D_BLK_II" }))
+  local function pickupMarks(coal)
+    local txt, circ = {}, 0
+    for _, m in pairs(MOCK.marks) do
+      if m.coal == coal and m.kind == "text" and tostring(m.args[6]):find("^PICKUP ") then txt[#txt + 1] = m.args[6] end
+      if m.coal == coal and m.kind == "circle" and m.args[3][1] == DCC.config.colours.pickup[1]
+         and m.args[3][3] == DCC.config.colours.pickup[3] then circ = circ + 1 end
+    end
+    return txt, circ
+  end
+  B.pickupKey = {}
+  B.drawPickupZones()
+  local txt, circ = pickupMarks(BLUE)
+  local all = table.concat(txt, "\n")
+  check("pickup zones drawn for BLUE: bases with troops to spare", all:find("PICKUP Kutaisi - troops: ", 1, true) ~= nil, all)
+  check("...the FARP pads", all:find(" FARP - troops: ", 1, true) ~= nil)
+  check("...and the LHA with its pool", all:find("PICKUP LHA-1 Tarawa - troops: 10/10", 1, true) ~= nil)
+  check("...a cyan circle for each", circ == #txt and circ > 0, circ .. "/" .. #txt)
+  local rtxt = pickupMarks(RED)
+  check("...RED's own zones for RED's Mi-8, never BLUE's", not table.concat(rtxt, "\n"):find("Tarawa", 1, true)
+    and not table.concat(rtxt, "\n"):find("Kutaisi", 1, true))
+  local nMarks = 0
+  for _ in pairs(MOCK.marks) do nMarks = nMarks + 1 end
+  B.drawPickupZones()
+  local nAfter = 0
+  for _ in pairs(MOCK.marks) do nAfter = nAfter + 1 end
+  check("...redrawn only when something changes", nAfter == nMarks)
+  local h3 = MOCK.spawnPlayer(BLUE, "UH-1H", sp.x + 30, sp.z - 30, "Huey3", true)
+  tm:embarkFromTroopZone(h3, sz, std)
+  B.drawPickupZones()
+  check("...a pickup updates the count", table.concat(pickupMarks(BLUE), "\n"):find("Tarawa - troops: 9/10 (next in", 1, true) ~= nil)
+  local realOk = B.ctldTroopsOk
+  B.ctldTroopsOk = function() return false end
+  B.drawPickupZones()
+  check("no troop-lift pilot up: the zones go", #pickupMarks(BLUE) == 0)
+  B.ctldTroopsOk = realOk
+  war.state.naval.lha.status = "sunk"
+  B.ctldSyncShipZones()
+  check("sunk: the pickup zone goes", B.ctld.ships.lha == nil and zm:getTroopZone(rec.trz) == nil)
+  war.state.naval.lha.status = "up"
+  B.naval.lha = nil
+end)()
+
 print("FOB and AA systems")
 local ed = EventDispatcher.getInstance()
 local town2

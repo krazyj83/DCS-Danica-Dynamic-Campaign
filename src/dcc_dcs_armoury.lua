@@ -158,6 +158,14 @@ function B.armouryInit()
   B.arm.tier = {}
   for _, n in ipairs(names) do B.arm.tier[n] = B.weaponTier(n) end
   U.log("armoury: %d weapon names from %s, %d accepted by the warehouse", #list, B.arm.source, #names)
+  -- v0.78: the AH-64D's fire control radar is a shelf item too - say whether this DCS has one we stock on FARPs
+  local fcr = {}
+  for _, n in ipairs(names) do
+    local l = string.lower(n)
+    if l:find("fcr", 1, true) or l:find("apg", 1, true) or l:find("longbow", 1, true) then fcr[#fcr + 1] = n end
+  end
+  U.log("armoury: FCR (AH-64D radar) on FARP shelves: %s", #fcr > 0 and table.concat(fcr, ", ")
+    or "no FCR item found in this DCS warehouse list")
   if #names == 0 then
     U.log("ERROR armoury: no weapon names accepted - the re-arm menu would be empty")
     trigger.action.outText("ARMOURY: no weapon names found. Use the normal mission (unlimited munitions).", 60)

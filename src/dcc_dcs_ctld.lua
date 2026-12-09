@@ -161,6 +161,49 @@ function B.ctldSyncZones()
   end
 end
 
+-- ---------------------------------------------------------------------------
+-- v0.78: troop pickup on the carriers (LHA, CVN, Kuznetsov). A CTLD troop zone rides each ship (CTLD anchors it
+-- to the ship's group); boarding there takes platoons from the ship's pool (model: War:takeShipTroops).
+-- ---------------------------------------------------------------------------
+B.ctld.shipZone = B.ctld.shipZone or {}      -- CTLD zoneName -> ship id
+B.ctld.ships = B.ctld.ships or {}            -- ship id -> { trz, group }
+
+local function shipZoneName(ship) return (tostring(ship.name):gsub("[^%w]", "")) end
+
+function B.ctldSyncShipZones()
+  local war, zm = B.war, CTLDZoneManager.getInstance()
+  for _, ship in ipairs(war.theater.naval or {}) do
+    local rec = B.ctld.ships[ship.id]
+    local nav = B.naval and B.naval[ship.id]
+    local gname = nav and nav.group
+    local want = gname and war:shipHasTroops(ship.id) and ok(Group.getByName, gname) ~= nil
+    if rec and (not want or rec.group ~= gname) then
+      ok(zm.removeExtractZone, zm, rec.trz)
+      B.ctld.shipZone[rec.name] = nil
+      B.ctld.ships[ship.id] = nil
+      rec = nil
+    end
+    if want and not rec then
+      local name = shipZoneName(ship)
+      local trz = string.format("TRZ_%s_%s_999_nil_0", name, ship.side == "blue" and "B" or "R")
+      if ok(zm.createTroopZoneAtObject, zm, gname, trz) then
+        local z = ok(zm.getTroopZone, zm, trz)
+        if z then z.radius = CC().shipTroops.zoneM or z.radius end
+        B.ctld.ships[ship.id] = { trz = trz, group = gname, name = name }
+        B.ctld.shipZone[name] = ship.id
+        U.log("ship troops: pickup zone on %s (%d platoons)", ship.name, (war:shipTroopsLeft(ship.id)))
+      end
+    end
+  end
+end
+
+local baseSync = B.ctldSyncZones
+function B.ctldSyncZones()
+  baseSync()
+  local s, err = pcall(B.ctldSyncShipZones)
+  if not s then U.log("ERROR ship troop zones: %s", tostring(err)) end
+end
+
 -- The base that pays for a crate requested at this point: our own zone, or
 -- the nearest own base behind a FOB.
 local function payingNode(pos, side)
@@ -344,6 +387,31 @@ local function addToPlayer(uname, pids)
   if p then for _, pid in ipairs(pids) do p.troops[#p.troops + 1] = pid end end
 end
 
+function B.ctldEmbarkFromShip(tm, unit, zone, template, shipId, baseEmbark)
+  local war, ship = B.war, nil
+  for _, s in ipairs(war.theater.naval or {}) do if s.id == shipId then ship = s end end
+  local side = sideOf(unit:getCoalition())
+  if not ship or side ~= ship.side then return baseEmbark(tm, unit, zone, template) end   -- CTLD says no
+  local want = B.ctldPlatoonsFor(template)
+  local left, mins = war:shipTroopsLeft(shipId)
+  if left < want then
+    say(unit, string.format("%s has %d platoon(s) of troops aboard, you asked for %d.%s", ship.name, left, want,
+      mins and string.format(" The next is ready in %d min.", mins) or ""))
+    return false
+  end
+  local home = B.nearestNodeOf(unit:getPoint(), side)
+  if not home then return false end
+  if not baseEmbark(tm, unit, zone, template) then return false end
+  local uname = unit:getName()
+  local pids = war:takeShipTroops(side, shipId, want, home, uname) or {}
+  local tg = lastInTransit(tm, uname)
+  if tg then tg._dccPids = pids end
+  addToPlayer(uname, pids)
+  local nowLeft = war:shipTroopsLeft(shipId)
+  say(unit, string.format("%d platoon(s) of troops aboard from %s (%d left on the ship).", #pids, ship.name, nowLeft))
+  return true
+end
+
 local function removeFromPlayers(pids)
   for _, p in pairs(B.players) do
     for _, pid in ipairs(pids) do U.removeValue(p.troops, pid) end
@@ -425,6 +493,13 @@ function B.ctldHook()
   -- troops board at one of our bases: platoons leave the garrison
   local baseEmbark = TM.embarkFromTroopZone
   TM.embarkFromTroopZone = function(self, unit, zone, template)
+    -- v0.78: a carrier's troop pool (not a base garrison)
+    local shipId = zone and B.ctld.shipZone[zone.zoneName or ""]
+    if shipId and B.war then
+      local s, r = pcall(B.ctldEmbarkFromShip, self, unit, zone, template, shipId, baseEmbark)
+      if not s then U.log("ERROR ship troops: %s", tostring(r)); return false end
+      return r
+    end
     local node = zone and B.ctld.zoneNode[zone.zoneName or ""]
     if not node or not B.war then return baseEmbark(self, unit, zone, template) end
     local want = B.ctldPlatoonsFor(template)
@@ -803,5 +878,101 @@ function B.opsPoll()
   if B.ctldActive then
     B.ctldSyncZones()
     B.ctldPollField()
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- v0.78 (team: show the pickup zones when picking up troops): while a side has a pilot in a troop-carrying type
+-- (CTLD troopsEnabled: transport helicopters, the Hercules) its pickup zones are drawn on the F10 map - every own
+-- base, its FARP pads and the carriers (moving with the ship) - with how many platoons each can give. F10 shapes
+-- cannot be shown to one group only, so the whole side sees them while such a pilot is up. Redrawn only on change.
+-- ---------------------------------------------------------------------------
+B.pickupMarks = B.pickupMarks or { blue = {}, red = {} }
+B.pickupKey = B.pickupKey or {}
+
+function B.ctldTroopsOk(p)
+  local caps = (ctld and ctld.gs and ctld.gs("capabilitiesByType") or {})[p and p.type or ""]
+  return type(caps) == "table" and caps.troopsEnabled == true
+end
+
+local function liftUp(side)
+  for uname, p in pairs(B.players or {}) do
+    if p.side == side and B.ctldTroopsOk(p) then
+      local u = ok(Unit.getByName, uname)
+      if u and ok(u.isExist, u) then return true end
+    end
+  end
+  return false
+end
+
+function B.pickupZoneList(side)
+  local war, out = B.war, {}
+  local coal = coalOf(side)
+  for _, id in ipairs(war.T.order) do
+    local z = B.ctld.zones[id]
+    if z and z.coal == coal then
+      local spare = math.max(0, #war.state.nodes[id].platoons - 1)
+      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - troops: %d to spare",
+        war:nodeName(id), spare), key = id .. ":" .. spare }
+      if z.farp then
+        local pad = B.farpPadNames and ok(Airbase.getByName, B.farpPadNames(id, side)[1])
+        local pp = pad and ok(pad.getPoint, pad)
+        if pp then
+          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - troops: %d to spare",
+            war:nodeName(id), spare), key = id .. "f:" .. spare }
+        end
+      end
+    end
+  end
+  for _, ship in ipairs(war.theater.naval or {}) do
+    local rec = B.ctld.ships[ship.id]
+    if rec and ship.side == side then
+      local g = ok(Group.getByName, rec.group)
+      local u = g and ok(g.getUnit, g, 1)
+      local sp = u and ok(u.getPoint, u)
+      if sp then
+        local n, mins = war:shipTroopsLeft(ship.id)
+        out[#out + 1] = { pos = sp, r = math.max(CC().shipTroops.zoneM or 200, 600), key = string.format("%s:%d:%d:%d",
+          ship.id, n, math.floor(sp.x / 1000), math.floor(sp.z / 1000)),
+          text = string.format("PICKUP %s - troops: %d/%d%s", ship.name, n, CC().shipTroops.pool or 10,
+            mins and string.format(" (next in %d min)", mins) or "") }
+      end
+    end
+  end
+  return out
+end
+
+function B.drawPickupZones()
+  local col = DCC.config.colours.pickup or { 0.1, 0.85, 1.0, 1.0 }
+  for _, side in ipairs({ "blue", "red" }) do
+    local list = liftUp(side) and B.pickupZoneList(side) or {}
+    local keys = {}
+    for _, z in ipairs(list) do keys[#keys + 1] = z.key end
+    local key = table.concat(keys, "|")
+    if key ~= B.pickupKey[side] then
+      B.pickupKey[side] = key
+      for _, id in ipairs(B.pickupMarks[side]) do ok(trigger.action.removeMark, id) end
+      B.pickupMarks[side] = {}
+      for _, z in ipairs(list) do
+        local p = { x = z.pos.x, y = z.pos.y or 0, z = z.pos.z }
+        -- ids from the engine's counter (no clashes), kept out of B.marks (B.draw must not remove them)
+        B.nextMark = (B.nextMark or DCC.config.markIdBase) + 2
+        local a, b = B.nextMark - 1, B.nextMark
+        ok(trigger.action.circleToAll, coalOf(side), a, p, z.r, col, { col[1], col[2], col[3], 0.12 }, 2, true)
+        ok(trigger.action.textToAll, coalOf(side), b, { x = p.x + z.r + 200, y = p.y, z = p.z }, col,
+          { 0, 0, 0, 0.45 }, 11, true, z.text)
+        B.pickupMarks[side][#B.pickupMarks[side] + 1] = a
+        B.pickupMarks[side][#B.pickupMarks[side] + 1] = b
+      end
+    end
+  end
+end
+
+local basePoll2 = B.opsPoll
+function B.opsPoll()
+  basePoll2()
+  if B.ctldActive and (DCC.config.ctld.showPickupZones ~= false) then
+    local s, err = pcall(B.drawPickupZones)
+    if not s then U.log("ERROR pickup zones: %s", tostring(err)) end
   end
 end
