@@ -74,6 +74,7 @@ DCC_CATALOGS.modern = {
       planes      = { "FA-18C_hornet", "F-16C_50", "F-15ESE", "F-15C", "F-14B", "F-14BU", "F-14A-135-GR", "F-14A-135-GR-Early",
                       "F-14A-95-GR", "F-4E-45MC", "A-10C_2", "A-10C", "A-10A", "AV8BNA", "M-2000C", "Mirage-F1EE",
                       "Mirage-F1CE", "Mirage-F1BE", "F-5E-3", "F-5E-3_FC", "AJS37", "F-100D", "F-86F Sabre", "F-86F_FC",
+                      "F-104G",                                    -- v0.78: Aerges F-104G (early access 9 Dec 2026)
                       "C-101CC", "C-101EB", "MB-339A", "MB-339APAN", "Hawk", "C-130J-30", "Christen Eagle II",
                       "P-51D", "P-51D-30-NA", "TF-51D", "P-47D-30", "P-47D-30bl1", "P-47D-40", "SpitfireLFMkIX",
                       "SpitfireLFMkIXCW", "MosquitoFBMkVI", "F4U-1D",
@@ -105,7 +106,8 @@ DCC_CATALOGS.modern = {
                      "Su-27", "MiG-29S", "Ka-50_3", "JF-17" },     -- v0.36: 20 of each type everywhere (was 4 / 8)
   -- Types that get no fixed slot (dynamic spawn only, DCS sets them up itself). v0.52: the La-7's fixed slot made
   -- the Mission Editor refuse its radio (old 124 MHz presets from pydcs after DCS updated the La-7).
-  fixedSlotSkip = { "La-7" },
+  -- v0.78: the F-104G is brand new - DCS sets up its slot itself (no radio presets from us to go stale).
+  fixedSlotSkip = { "La-7", "F-104G" },
 
   -- ---------------------------------------------------------------------------
   -- Phase 3
@@ -145,6 +147,7 @@ DCC_CATALOGS.modern = {
     ["M-2000C"]       = { A2A = true, A2G = true },
     ["Mirage-F1EE"]   = { A2A = true, A2G = true },
     ["Mirage-F1CE"]   = { A2A = true, A2G = true },
+    ["F-104G"]        = { A2A = true, A2G = true },   -- v0.78
     ["F-5E-3"]        = { A2A = true, A2G = true },
     ["AJS37"]         = { A2G = true },
     ["C-101CC"]       = { A2G = true },

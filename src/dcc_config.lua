@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.77.0",
+  version         = "0.78.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -209,6 +209,7 @@ DCC.config = {
       "vikhr", "9m127", "9m114", "9m120", "shturm", "ataka", "hot3", "hot_3", "mistral",  -- Ka-50, Mi-24P, Gazelle
       "nurs.s-8", "nurs.c_8", "nurs.s_8", "nurs.s-13", "nurs.c_13", "nurs.s_5", "nurs.c_5", ".b_8", ".b-8", ".ub_32", ".ub-32",
       ".b_13", ".b-13", ".ub_16", ".ub-16", "upk_23", "gun pod", "gunpod", "fuel_tank_230",   -- rockets, pods, AH-64 tank
+      "fcr", "apg-78", "apg_78", "apg78", "longbow",                        -- v0.78: AH-64D fire control radar (MMA)
     },
     farpFuel       = 1000,    -- v0.44: fuel (tons, Mission Editor warehouse) at every FARP pad from mission start
     farpAtStart    = true,    -- v0.44: every town a side holds starts as a stocked FARP (also added once to an
@@ -442,6 +443,11 @@ DCC.config = {
   },
 
   ctld = {
+    -- v0.78 (team: troops from the LHA and CVN): every carrier holds a pool of troop platoons for helicopters and
+    -- the Hercules, refilled one at a time - from empty to full in refillHours. The ship's own CTLD pickup zone rides
+    -- it (radius zoneM); the troops are new platoons of the own base nearest the ship.
+    showPickupZones  = true,   -- v0.78: draw pickup zones on the F10 map while the side has a troop-lift pilot up
+    shipTroops       = { enabled = true, pool = 10, refillHours = 12, kinds = { carrier = true }, zoneM = 200 },
     enabled          = true,   -- use CTLD when the mission loads it (else our own Cargo menu)
     crateSU          = 10,     -- every crate requested at a base costs that base this much supply
     supplyCrateSU    = 10,     -- a supply crate unloaded at a friendly base adds this much
@@ -641,6 +647,7 @@ DCC.config = {
     blue  = { 0.137, 0.451, 0.957, 1.0 },   -- #2373F4
     red   = { 0.875, 0.188, 0.110, 1.0 },   -- #DF301C
     front = { 1.00, 0.85, 0.10, 1.0 },
+    pickup = { 0.10, 0.85, 1.00, 1.0 },  -- v0.78: CTLD troop pickup zones (cyan), drawn while a lift pilot is up
     closed = { 1.00, 0.55, 0.00, 1.0 },   -- v0.75: "RUNWAY CLOSED" on the F10 map (orange)
   },
 

@@ -6,6 +6,26 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.78.0 — 2026-12-09
+
+**Added**
+- **F-104G for BLUE** (Aerges, early access 9 Dec 2026): in BLUE's aircraft list with A2A and A2G missions. Dynamic
+  spawn only, so DCS sets up its slot, radios and pylons itself. pydcs does not know the type yet; it is declared in
+  `tools/mod_types.py` (`NEW_TYPES`, always included, unlike mods). Type name `F-104G`.
+- **Troops on the carriers** (team: pick up troops from the LHA and CVN): every carrier (LHA-1, CVN-74; RED's
+  Kuznetsov) holds 10 platoons for helicopters and the Hercules, refilled one at a time - empty to full in 12 h.
+  A CTLD troop zone rides the ship. The troops count as platoons of the own base nearest the ship, so dropping
+  them reinforces or assaults as usual. A sunk ship loses its zone. Config `ctld.shipTroops`.
+- **Pickup zones on the F10 map**: while a side has a pilot up in a troop-carrying type (CTLD troopsEnabled:
+  transport helicopters, the C-130J), its pickup zones are drawn in cyan - bases, FARP pads and the carriers (moving
+  with the ship) - with how many platoons each can give. Redrawn only on change. Config `ctld.showPickupZones`,
+  colour `colours.pickup`.
+
+**Changed**
+- **FCR on the FARP shelves**: the AH-64D's fire control radar (rearm screen, MMA) is stocked like the helicopter
+  weapons. dcs.log says at start which FCR item this DCS has ("armoury: FCR (AH-64D radar) on FARP shelves: …").
+- DCS test plan: new P-115, P-710, P-711, P-712 (all in the Røgtest list).
+
 ## 0.77.0 — 2026-12-06
 
 **Added**

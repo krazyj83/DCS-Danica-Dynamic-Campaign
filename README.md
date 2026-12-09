@@ -437,6 +437,7 @@ the VEAF team), started and configured by the engine. Every helicopter type CTLD
 | **Request a crate** at a base — supply crates also straight from **F10 → Missions → Supply crate (10 SU)** (v0.37) | The base pays **10 SU per crate**; a dry base says no |
 | **Supply crate** unloaded (or para-dropped) within 3 km of an own base | **+10 SU** there (a town's FARP first, until it is full), completes LOGISTICS, builds towards a FARP. The message says where it went — e.g. *Supply crate delivered to Khashuri: FARP full (40/40), +10 SU to the base (85/120)* — and the F10 map and the base's shelves update at once (v0.63). A para-dropped crate counts where it **lands**, and stays on the ground for a minute (v0.74) |
 | **Load troops** at a base | **1 platoon per 10 soldiers** leaves the garrison (never the last one) |
+| **Load troops** on a **carrier** (LHA, CVN; RED's Kuznetsov) (v0.78) | From the ship's own pool of **10 platoons**, refilled one at a time — empty to full in **12 h** ("the next is ready in 40 min"). The pickup zone rides the ship. The troops then count as platoons of the own base nearest the ship, so dropping them works as above |
 | Troops unloaded at an own base | They join that garrison |
 | Troops unloaded at an **enemy** base | **Air assault**: they attack it at once |
 | Troops unloaded in the field | Still yours; killed there = lost; pick them up again with CTLD |
@@ -452,10 +453,16 @@ the VEAF team), started and configured by the engine. Every helicopter type CTLD
 | **Runway repair kit** (Engineering, heavy, Chinook / Mi-8, 20 SU) at a cratered own runway | The runway is open again at once |
 | **Bridge kit** (Engineering) | See [More ground war](#more-ground-war) |
 
+**Pickup zones on the map (v0.78).** While your side has a pilot up in a troop-carrying type (transport
+helicopters, the C-130J), every pickup zone is drawn in cyan on the F10 map: own bases, their FARP pads and the
+carriers (moving with the ship), each with what it can give — `PICKUP Kutaisi - troops: 3 to spare`,
+`PICKUP LHA-1 Tarawa - troops: 7/10 (next in 40 min)`. F10 drawings cannot be shown to one aircraft only, so the
+whole side sees them while such a pilot is up (`ctld.showPickupZones`).
+
 Chinooks carry light vehicles only (Humvees / UAZ); the BRDM-2 and heavier come in crates. The
 **UH-60L** mod is a CTLD lifter too. Vehicles unpacked out in the field stay real CTLD units where you put them. CTLD's own
 JTAC (crates, drones, JTAC teams) is switched off — the [campaign JTAC](#jtac) does CAS. Troops come
-from base garrisons only (no free troops at CTLD FOBs). Without CTLD in the mission
+from base garrisons and the carriers' pools only (no free troops at CTLD FOBs). Without CTLD in the mission
 (`make_mission.py --no-ctld`) the engine's own simple **F10 → Missions → Cargo** menu comes back.
 
 ## AI supply helicopters
@@ -905,7 +912,7 @@ Use the generated **`dist/DCC_<map>.miz`** (Caucasus, Syria, PersianGulf, German
 
 | Side | Planes | Helicopters |
 | --- | --- | --- |
-| BLUE | F/A-18C, F-16C, F-15E, F-15C, F-14B, F-14B(U), F-14A (3 versions), F-4E, A-10C II, A-10C, A-10A, AV-8B, M-2000C, Mirage F1EE/CE/BE, F-5E (2), AJS37, F-100D, F-86F (2), C-101 (2), MB-339 (2), Hawk, C-130J, Christen Eagle, P-51D (2), TF-51D, P-47D (3), Spitfire IX (2), Mosquito, F4U Corsair, **A-4E-C (mod)**; *allied eastern types (v0.36):* MiG-29A/S/G, MiG-29 Fulcrum, JF-17, Su-27, MiG-21bis, Su-25, L-39ZA/C | AH-64D, UH-1H, OH-58D, CH-47F, Gazelle M/L/Mistral/Minigun, **UH-60L (mod)**; *allied:* Mi-24P, Mi-8MTV2 |
+| BLUE | F/A-18C, F-16C, F-15E, F-15C, F-14B, F-14B(U), F-14A (3 versions), F-4E, A-10C II, A-10C, A-10A, AV-8B, M-2000C, Mirage F1EE/CE/BE, F-5E (2), **F-104G** (v0.78, dynamic spawn only), AJS37, F-100D, F-86F (2), C-101 (2), MB-339 (2), Hawk, C-130J, Christen Eagle, P-51D (2), TF-51D, P-47D (3), Spitfire IX (2), Mosquito, F4U Corsair, **A-4E-C (mod)**; *allied eastern types (v0.36):* MiG-29A/S/G, MiG-29 Fulcrum, JF-17, Su-27, MiG-21bis, Su-25, L-39ZA/C | AH-64D, UH-1H, OH-58D, CH-47F, Gazelle M/L/Mistral/Minigun, **UH-60L (mod)**; *allied:* Mi-24P, Mi-8MTV2 |
 | RED | Su-27, Su-33, MiG-29S/A/G, MiG-29 Fulcrum, J-11A, JF-17, Su-25T, Su-25, MiG-21bis, MiG-19P, MiG-15bis (2), L-39ZA/C, Yak-52, Bf-109K-4, Fw-190 A-8/D-9, I-16, La-7 | Ka-50 III, Ka-50, Mi-24P, Mi-8MTV2 |
 
 Every own airbase always has **at least 2 of every own type** (v0.38, `supply.airMinStock`, free) — also a freshly
@@ -1075,7 +1082,9 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `world.farpPads` | 2 | Helipads per FARP (must match `FARP_PADS` in make_mission.py) (v0.38) |
 | `world.farpSurvey` | buildings 250 m, slope 6 m, rings 1.5–4.5 km | FARP site survey at mission start and `FARP <town>` markers; output `farp_sites_<Map>.json` (v0.74) |
 | `ctld.dropKeepSec` / `dropWatchSec` | 60 s / 180 s | A parachuted crate stays on the ground this long after delivery / is watched this long for its touchdown (v0.74) |
-| `world.farpHelos` / `farpWeapons` / `farpFuel` | 10, 50, 1000 | Per FARP pad: helicopters of each own type, each weapon on the shelf, fuel in tons (fuel is baked into the mission) (v0.44) |
+| `world.farpHelos` / `farpWeapons` / `farpFuel` | 10, 50, 1000 | Per FARP pad: helicopters of each own type, each weapon on the shelf, fuel in tons (fuel is baked into the mission) (v0.44). The AH-64D's **FCR** radar is on the FARP shelves too (v0.78; `world.farpWeaponMatch`) |
+| `ctld.shipTroops` | pool 10, refill 12 h, carriers | Troop platoons on each carrier for helicopters / the Hercules, refilled one at a time (v0.78) |
+| `ctld.showPickupZones` | true | Pickup zones on the F10 map while the side has a troop-lift pilot up (v0.78) |
 | `world.farpWeaponMatch` | Hellfire, APKWS, Hydra, Stinger, door guns, Russian / French helicopter weapons | Parts of DCS weapon names a FARP stocks; everything else only at airbases (v0.45) |
 | `world.farpAtStart` | true | Every held town starts as a stocked FARP (v0.44) |
 | `ext.runwayLb` / `ground.bridgeLb` | 6000 lb, 2000 lb | Bombs (by weight, `ext.bombLb`) within 60 m of a runway's centre line / 40 m of a bridge that close the runway or bring the bridge down (v0.54) |

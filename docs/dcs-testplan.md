@@ -103,6 +103,10 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-313](#p-313) | Kampvogne skyder senere på helikoptere (v0.77) |
 | [P-416](#p-416) | RED gengælder (v0.77) |
 | [P-417](#p-417) | Skadede AI fjernes (v0.77) |
+| [P-115](#p-115) | F-104G til BLUE (v0.78) |
+| [P-710](#p-710) | FCR på FARP'erne (v0.78) |
+| [P-711](#p-711) | Tropper fra LHA og CVN (v0.78) |
+| [P-712](#p-712) | Pickup-zoner på kortet (v0.78) |
 
 ---
 
@@ -566,6 +570,20 @@ Feedback: v0.58, 11. nov: svært for spillerne at vide, hvor meget af hver våbe
 (eller "no hit"). AI-SAM'er og -jagere føles mindre præcise end før (Veteran i stedet for Ace).
 
 Feedback: v0.68, 15. nov: mange nye spillere med højt tab.
+
+### P-115
+**F-104G til BLUE**
+`Status: IKKE TESTET` · Spillere: 1 (med F-104) · Kort: alle · Siden v0.78 · Offline: —
+
+1. Åbn dynamic spawn på en BLUE-flyveplads. Står F-104G på listen?
+2. Spawn den, og tag en CAP- eller strike-mission fra *Mission board*.
+3. Tjek dcs.log efter make_mission/mission start: ingen fejl om "F-104G".
+
+**Forvent:** F-104G kan spawnes dynamisk på BLUE-flyvepladser og får A2A- og A2G-missioner. Ingen faste slots
+(DCS sætter slot, radio og våben op selv). Hvis typen ikke vises: tjek i Mission Editor, hvad flyet hedder
+(enhedstype), og giv udvikleren navnet – kataloget bruger `F-104G`.
+
+Feedback: v0.77, 9. dec: F-104 er udgivet (early access) og skal med for BLUE.
 
 ## P-200 · F10-menuer og missioner
 
@@ -1322,6 +1340,48 @@ Rettet i v0.56.0: en helikopter på byens FARP-pads (1,5 km fra byen) var uden f
 i skov skal markeres med hånden.
 
 Feedback: v0.72, 24. nov: FARP'erne står enten i en skov eller midt i en by, med meget lidt plads at manøvrere på.
+
+### P-710
+**FCR på FARP'erne**
+`Status: IKKE TESTET` · Spillere: 1 (AH-64D) · Kort: alle · Siden v0.78 · Offline: test_armoury
+
+1. Tjek dcs.log efter start: "armoury: FCR (AH-64D radar) on FARP shelves: …". Står der et navn, eller "no FCR item
+   found"?
+2. Spawn en AH-64D på en FARP, åbn Rearm/Refuel, kategori MMA: kan FCR monteres?
+
+**Forvent:** FCR kan monteres på alle egne FARP'er (ikke tørre FARP'er). Står der "no FCR item found", så send
+udvikleren loggen – så hedder FCR noget andet i denne DCS-version.
+
+Feedback: v0.77, 9. dec: FCR skal med i FARP-lagrene.
+
+### P-711
+**Tropper fra LHA og CVN**
+`Status: IKKE TESTET` · Spillere: 1-2 (UH-1H / CH-47F / UH-60L) · Kort: alle med hangarskibe · Siden v0.78 · Offline: test_ctld
+
+1. Land en transporthelikopter på LHA-1 Tarawa (eller CVN-74). F10 → CTLD → Load troops.
+2. Gentag til skibet er tomt (10 delinger; en Chinook tager 3 ad gangen).
+3. Flyv tropperne til en egen base (forstærkning) eller en fjendtlig base (luftangreb).
+4. Vent 72 minutter og prøv igen.
+
+**Forvent:** "N platoon(s) of troops aboard from LHA-1 Tarawa (M left on the ship)". Tomt skib: "… has 0 platoon(s)
+of troops aboard … The next is ready in X min." Én deling tilbage efter 72 min, fuldt efter 12 timer. Udladning
+virker som tropper fra en base. RED kan ikke tage tropper fra BLUE's skibe.
+
+Feedback: v0.77, 9. dec: ønske: tropper fra LHA og CVN, en pulje på 10 der fyldes op over 12 timer.
+
+### P-712
+**Pickup-zoner på F10-kortet**
+`Status: IKKE TESTET` · Spillere: 1-2 · Kort: alle · Siden v0.78 · Offline: test_ctld
+
+1. Spawn en transporthelikopter (UH-1H, CH-47F, Mi-8, UH-60L) eller C-130J. Åbn F10-kortet inden for 30 sekunder.
+2. Tag tropper et sted, og se tallet ændre sig.
+3. Gå ud af flyet (eller skift til et kampfly), og se om zonerne forsvinder.
+
+**Forvent:** Cyan cirkler og tekst ved egne baser, FARP-pads og hangarskibe: "PICKUP Kutaisi - troops: 3 to spare",
+"PICKUP LHA-1 Tarawa - troops: 7/10 (next in 40 min)". Skibets zone følger skibet. Hele siden ser zonerne, så længe
+mindst én transportpilot er i luften; ingen transportpilot = ingen zoner.
+
+Feedback: v0.77, 9. dec: ønske: pickup-zoner fremhævet på kortet, når man henter tropper.
 
 ## P-800 · Søkrig og hangarskibe
 

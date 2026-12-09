@@ -63,7 +63,7 @@ from dcs.terrain.terrain import Warehouse
 from dcs.weather import Wind
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mod_types import MOD_TYPES  # noqa: E402
+from mod_types import MOD_TYPES, NEW_TYPES  # noqa: E402
 import kneeboard  # noqa: E402
 
 WITH_MODS = True
@@ -117,6 +117,8 @@ def type_index():
     if WITH_MODS:
         for cls in MOD_TYPES:            # community mods (tools/mod_types.py)
             idx[cls.id] = cls
+    for cls in NEW_TYPES:                # v0.78: official modules newer than pydcs (F-104G)
+        idx.setdefault(cls.id, cls)
     return idx
 
 

@@ -1,4 +1,4 @@
--- Danica Dynamic Campaign bundle 0.77.0 (generated - edit the sources, not this file)
+-- Danica Dynamic Campaign bundle 0.78.0 (generated - edit the sources, not this file)
 
 -- >>> src/dcc_config.lua
 do
@@ -12,7 +12,7 @@ do
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.77.0",
+  version         = "0.78.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -213,6 +213,7 @@ DCC.config = {
       "vikhr", "9m127", "9m114", "9m120", "shturm", "ataka", "hot3", "hot_3", "mistral",  -- Ka-50, Mi-24P, Gazelle
       "nurs.s-8", "nurs.c_8", "nurs.s_8", "nurs.s-13", "nurs.c_13", "nurs.s_5", "nurs.c_5", ".b_8", ".b-8", ".ub_32", ".ub-32",
       ".b_13", ".b-13", ".ub_16", ".ub-16", "upk_23", "gun pod", "gunpod", "fuel_tank_230",   -- rockets, pods, AH-64 tank
+      "fcr", "apg-78", "apg_78", "apg78", "longbow",                        -- v0.78: AH-64D fire control radar (MMA)
     },
     farpFuel       = 1000,    -- v0.44: fuel (tons, Mission Editor warehouse) at every FARP pad from mission start
     farpAtStart    = true,    -- v0.44: every town a side holds starts as a stocked FARP (also added once to an
@@ -446,6 +447,11 @@ DCC.config = {
   },
 
   ctld = {
+    -- v0.78 (team: troops from the LHA and CVN): every carrier holds a pool of troop platoons for helicopters and
+    -- the Hercules, refilled one at a time - from empty to full in refillHours. The ship's own CTLD pickup zone rides
+    -- it (radius zoneM); the troops are new platoons of the own base nearest the ship.
+    showPickupZones  = true,   -- v0.78: draw pickup zones on the F10 map while the side has a troop-lift pilot up
+    shipTroops       = { enabled = true, pool = 10, refillHours = 12, kinds = { carrier = true }, zoneM = 200 },
     enabled          = true,   -- use CTLD when the mission loads it (else our own Cargo menu)
     crateSU          = 10,     -- every crate requested at a base costs that base this much supply
     supplyCrateSU    = 10,     -- a supply crate unloaded at a friendly base adds this much
@@ -645,6 +651,7 @@ DCC.config = {
     blue  = { 0.137, 0.451, 0.957, 1.0 },   -- #2373F4
     red   = { 0.875, 0.188, 0.110, 1.0 },   -- #DF301C
     front = { 1.00, 0.85, 0.10, 1.0 },
+    pickup = { 0.10, 0.85, 1.00, 1.0 },  -- v0.78: CTLD troop pickup zones (cyan), drawn while a lift pilot is up
     closed = { 1.00, 0.55, 0.00, 1.0 },   -- v0.75: "RUNWAY CLOSED" on the F10 map (orange)
   },
 
@@ -6560,6 +6567,72 @@ function War:opsTick()
       if self.state.tick - t > 12 then self.state.killedPopups[id] = nil end
     end
   end
+end
+
+-- ===========================================================================
+-- v0.78: Troops on the carriers (team: pick up troops from the LHA and CVN). Each carrier holds a pool of
+-- ctld.shipTroops.pool platoons for transport helicopters (and the Hercules); it refills one platoon at a time,
+-- from empty to full in refillHours. Taken troops are new platoons of the own base nearest the ship, carried at
+-- once - like the marines above - so dropping them works exactly like troops from a base.
+-- ===========================================================================
+local function ST(self) return self.cfg.ctld.shipTroops or {} end
+
+local function shipTroopRec(self, shipId)
+  local c = ST(self)
+  self.state.shipTroops = self.state.shipTroops or {}
+  local r = self.state.shipTroops[shipId]
+  if not r then
+    r = { n = c.pool or 10, tick = self.state.tick }
+    self.state.shipTroops[shipId] = r
+  end
+  local pool = c.pool or 10
+  local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool    -- ticks per platoon
+  if r.n >= pool then
+    r.n, r.tick = pool, self.state.tick
+  elseif per > 0 then
+    local add = math.floor((self.state.tick - r.tick) / per)
+    if add > 0 then
+      r.n = math.min(pool, r.n + add)
+      r.tick = (r.n >= pool) and self.state.tick or (r.tick + add * per)
+    end
+  end
+  return r
+end
+
+-- Platoons a ship can give now, and minutes until the next one (nil when full).
+function War:shipTroopsLeft(shipId)
+  local r = shipTroopRec(self, shipId)
+  local c = ST(self)
+  local pool = c.pool or 10
+  if r.n >= pool then return r.n, nil end
+  local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool
+  return r.n, math.max(1, math.ceil((r.tick + per - self.state.tick) * self.cfg.tickSeconds / 60))
+end
+
+function War:shipHasTroops(shipId)
+  local s = shipSpec(self, shipId)
+  local c = ST(self)
+  return s ~= nil and c.enabled ~= false and (c.kinds or { carrier = true })[s.kind or ""] == true and self:shipUp(shipId)
+end
+
+-- n platoons leave the ship with a helicopter: new platoons of `home`, carried by `by`. nil if the pool is short.
+function War:takeShipTroops(side, shipId, n, home, by)
+  local s = shipSpec(self, shipId)
+  if not s or s.side ~= side or not self:shipHasTroops(shipId) then return nil end
+  if not home or not self.state.nodes[home] or self.state.nodes[home].side ~= side then return nil end
+  local r = shipTroopRec(self, shipId)
+  if r.n < n then return nil end
+  local was = r.n
+  r.n = r.n - n
+  if was >= (ST(self).pool or 10) then r.tick = self.state.tick end   -- the refill clock starts now
+  local pids = {}
+  for _ = 1, n do
+    local pid = self:newPlatoon(side, "MECH_PLT", home)
+    if self:carryPlatoon(pid, by) then pids[#pids + 1] = pid end
+  end
+  self:log("ship_troops", side, string.format("%d platoon(s) of troops leave %s by helicopter (%d left)", n, s.name, r.n),
+    { node = home })
+  return pids
 end
 
 end
@@ -12872,6 +12945,49 @@ function B.ctldSyncZones()
   end
 end
 
+-- ---------------------------------------------------------------------------
+-- v0.78: troop pickup on the carriers (LHA, CVN, Kuznetsov). A CTLD troop zone rides each ship (CTLD anchors it
+-- to the ship's group); boarding there takes platoons from the ship's pool (model: War:takeShipTroops).
+-- ---------------------------------------------------------------------------
+B.ctld.shipZone = B.ctld.shipZone or {}      -- CTLD zoneName -> ship id
+B.ctld.ships = B.ctld.ships or {}            -- ship id -> { trz, group }
+
+local function shipZoneName(ship) return (tostring(ship.name):gsub("[^%w]", "")) end
+
+function B.ctldSyncShipZones()
+  local war, zm = B.war, CTLDZoneManager.getInstance()
+  for _, ship in ipairs(war.theater.naval or {}) do
+    local rec = B.ctld.ships[ship.id]
+    local nav = B.naval and B.naval[ship.id]
+    local gname = nav and nav.group
+    local want = gname and war:shipHasTroops(ship.id) and ok(Group.getByName, gname) ~= nil
+    if rec and (not want or rec.group ~= gname) then
+      ok(zm.removeExtractZone, zm, rec.trz)
+      B.ctld.shipZone[rec.name] = nil
+      B.ctld.ships[ship.id] = nil
+      rec = nil
+    end
+    if want and not rec then
+      local name = shipZoneName(ship)
+      local trz = string.format("TRZ_%s_%s_999_nil_0", name, ship.side == "blue" and "B" or "R")
+      if ok(zm.createTroopZoneAtObject, zm, gname, trz) then
+        local z = ok(zm.getTroopZone, zm, trz)
+        if z then z.radius = CC().shipTroops.zoneM or z.radius end
+        B.ctld.ships[ship.id] = { trz = trz, group = gname, name = name }
+        B.ctld.shipZone[name] = ship.id
+        U.log("ship troops: pickup zone on %s (%d platoons)", ship.name, (war:shipTroopsLeft(ship.id)))
+      end
+    end
+  end
+end
+
+local baseSync = B.ctldSyncZones
+function B.ctldSyncZones()
+  baseSync()
+  local s, err = pcall(B.ctldSyncShipZones)
+  if not s then U.log("ERROR ship troop zones: %s", tostring(err)) end
+end
+
 -- The base that pays for a crate requested at this point: our own zone, or
 -- the nearest own base behind a FOB.
 local function payingNode(pos, side)
@@ -13055,6 +13171,31 @@ local function addToPlayer(uname, pids)
   if p then for _, pid in ipairs(pids) do p.troops[#p.troops + 1] = pid end end
 end
 
+function B.ctldEmbarkFromShip(tm, unit, zone, template, shipId, baseEmbark)
+  local war, ship = B.war, nil
+  for _, s in ipairs(war.theater.naval or {}) do if s.id == shipId then ship = s end end
+  local side = sideOf(unit:getCoalition())
+  if not ship or side ~= ship.side then return baseEmbark(tm, unit, zone, template) end   -- CTLD says no
+  local want = B.ctldPlatoonsFor(template)
+  local left, mins = war:shipTroopsLeft(shipId)
+  if left < want then
+    say(unit, string.format("%s has %d platoon(s) of troops aboard, you asked for %d.%s", ship.name, left, want,
+      mins and string.format(" The next is ready in %d min.", mins) or ""))
+    return false
+  end
+  local home = B.nearestNodeOf(unit:getPoint(), side)
+  if not home then return false end
+  if not baseEmbark(tm, unit, zone, template) then return false end
+  local uname = unit:getName()
+  local pids = war:takeShipTroops(side, shipId, want, home, uname) or {}
+  local tg = lastInTransit(tm, uname)
+  if tg then tg._dccPids = pids end
+  addToPlayer(uname, pids)
+  local nowLeft = war:shipTroopsLeft(shipId)
+  say(unit, string.format("%d platoon(s) of troops aboard from %s (%d left on the ship).", #pids, ship.name, nowLeft))
+  return true
+end
+
 local function removeFromPlayers(pids)
   for _, p in pairs(B.players) do
     for _, pid in ipairs(pids) do U.removeValue(p.troops, pid) end
@@ -13136,6 +13277,13 @@ function B.ctldHook()
   -- troops board at one of our bases: platoons leave the garrison
   local baseEmbark = TM.embarkFromTroopZone
   TM.embarkFromTroopZone = function(self, unit, zone, template)
+    -- v0.78: a carrier's troop pool (not a base garrison)
+    local shipId = zone and B.ctld.shipZone[zone.zoneName or ""]
+    if shipId and B.war then
+      local s, r = pcall(B.ctldEmbarkFromShip, self, unit, zone, template, shipId, baseEmbark)
+      if not s then U.log("ERROR ship troops: %s", tostring(r)); return false end
+      return r
+    end
     local node = zone and B.ctld.zoneNode[zone.zoneName or ""]
     if not node or not B.war then return baseEmbark(self, unit, zone, template) end
     local want = B.ctldPlatoonsFor(template)
@@ -13514,6 +13662,102 @@ function B.opsPoll()
   if B.ctldActive then
     B.ctldSyncZones()
     B.ctldPollField()
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- v0.78 (team: show the pickup zones when picking up troops): while a side has a pilot in a troop-carrying type
+-- (CTLD troopsEnabled: transport helicopters, the Hercules) its pickup zones are drawn on the F10 map - every own
+-- base, its FARP pads and the carriers (moving with the ship) - with how many platoons each can give. F10 shapes
+-- cannot be shown to one group only, so the whole side sees them while such a pilot is up. Redrawn only on change.
+-- ---------------------------------------------------------------------------
+B.pickupMarks = B.pickupMarks or { blue = {}, red = {} }
+B.pickupKey = B.pickupKey or {}
+
+function B.ctldTroopsOk(p)
+  local caps = (ctld and ctld.gs and ctld.gs("capabilitiesByType") or {})[p and p.type or ""]
+  return type(caps) == "table" and caps.troopsEnabled == true
+end
+
+local function liftUp(side)
+  for uname, p in pairs(B.players or {}) do
+    if p.side == side and B.ctldTroopsOk(p) then
+      local u = ok(Unit.getByName, uname)
+      if u and ok(u.isExist, u) then return true end
+    end
+  end
+  return false
+end
+
+function B.pickupZoneList(side)
+  local war, out = B.war, {}
+  local coal = coalOf(side)
+  for _, id in ipairs(war.T.order) do
+    local z = B.ctld.zones[id]
+    if z and z.coal == coal then
+      local spare = math.max(0, #war.state.nodes[id].platoons - 1)
+      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - troops: %d to spare",
+        war:nodeName(id), spare), key = id .. ":" .. spare }
+      if z.farp then
+        local pad = B.farpPadNames and ok(Airbase.getByName, B.farpPadNames(id, side)[1])
+        local pp = pad and ok(pad.getPoint, pad)
+        if pp then
+          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - troops: %d to spare",
+            war:nodeName(id), spare), key = id .. "f:" .. spare }
+        end
+      end
+    end
+  end
+  for _, ship in ipairs(war.theater.naval or {}) do
+    local rec = B.ctld.ships[ship.id]
+    if rec and ship.side == side then
+      local g = ok(Group.getByName, rec.group)
+      local u = g and ok(g.getUnit, g, 1)
+      local sp = u and ok(u.getPoint, u)
+      if sp then
+        local n, mins = war:shipTroopsLeft(ship.id)
+        out[#out + 1] = { pos = sp, r = math.max(CC().shipTroops.zoneM or 200, 600), key = string.format("%s:%d:%d:%d",
+          ship.id, n, math.floor(sp.x / 1000), math.floor(sp.z / 1000)),
+          text = string.format("PICKUP %s - troops: %d/%d%s", ship.name, n, CC().shipTroops.pool or 10,
+            mins and string.format(" (next in %d min)", mins) or "") }
+      end
+    end
+  end
+  return out
+end
+
+function B.drawPickupZones()
+  local col = DCC.config.colours.pickup or { 0.1, 0.85, 1.0, 1.0 }
+  for _, side in ipairs({ "blue", "red" }) do
+    local list = liftUp(side) and B.pickupZoneList(side) or {}
+    local keys = {}
+    for _, z in ipairs(list) do keys[#keys + 1] = z.key end
+    local key = table.concat(keys, "|")
+    if key ~= B.pickupKey[side] then
+      B.pickupKey[side] = key
+      for _, id in ipairs(B.pickupMarks[side]) do ok(trigger.action.removeMark, id) end
+      B.pickupMarks[side] = {}
+      for _, z in ipairs(list) do
+        local p = { x = z.pos.x, y = z.pos.y or 0, z = z.pos.z }
+        -- ids from the engine's counter (no clashes), kept out of B.marks (B.draw must not remove them)
+        B.nextMark = (B.nextMark or DCC.config.markIdBase) + 2
+        local a, b = B.nextMark - 1, B.nextMark
+        ok(trigger.action.circleToAll, coalOf(side), a, p, z.r, col, { col[1], col[2], col[3], 0.12 }, 2, true)
+        ok(trigger.action.textToAll, coalOf(side), b, { x = p.x + z.r + 200, y = p.y, z = p.z }, col,
+          { 0, 0, 0, 0.45 }, 11, true, z.text)
+        B.pickupMarks[side][#B.pickupMarks[side] + 1] = a
+        B.pickupMarks[side][#B.pickupMarks[side] + 1] = b
+      end
+    end
+  end
+end
+
+local basePoll2 = B.opsPoll
+function B.opsPoll()
+  basePoll2()
+  if B.ctldActive and (DCC.config.ctld.showPickupZones ~= false) then
+    local s, err = pcall(B.drawPickupZones)
+    if not s then U.log("ERROR pickup zones: %s", tostring(err)) end
   end
 end
 
@@ -17244,6 +17488,14 @@ function B.armouryInit()
   B.arm.tier = {}
   for _, n in ipairs(names) do B.arm.tier[n] = B.weaponTier(n) end
   U.log("armoury: %d weapon names from %s, %d accepted by the warehouse", #list, B.arm.source, #names)
+  -- v0.78: the AH-64D's fire control radar is a shelf item too - say whether this DCS has one we stock on FARPs
+  local fcr = {}
+  for _, n in ipairs(names) do
+    local l = string.lower(n)
+    if l:find("fcr", 1, true) or l:find("apg", 1, true) or l:find("longbow", 1, true) then fcr[#fcr + 1] = n end
+  end
+  U.log("armoury: FCR (AH-64D radar) on FARP shelves: %s", #fcr > 0 and table.concat(fcr, ", ")
+    or "no FCR item found in this DCS warehouse list")
   if #names == 0 then
     U.log("ERROR armoury: no weapon names accepted - the re-arm menu would be empty")
     trigger.action.outText("ARMOURY: no weapon names found. Use the normal mission (unlimited munitions).", 60)
@@ -19581,6 +19833,7 @@ DCC_CATALOGS.modern = {
       planes      = { "FA-18C_hornet", "F-16C_50", "F-15ESE", "F-15C", "F-14B", "F-14BU", "F-14A-135-GR", "F-14A-135-GR-Early",
                       "F-14A-95-GR", "F-4E-45MC", "A-10C_2", "A-10C", "A-10A", "AV8BNA", "M-2000C", "Mirage-F1EE",
                       "Mirage-F1CE", "Mirage-F1BE", "F-5E-3", "F-5E-3_FC", "AJS37", "F-100D", "F-86F Sabre", "F-86F_FC",
+                      "F-104G",                                    -- v0.78: Aerges F-104G (early access 9 Dec 2026)
                       "C-101CC", "C-101EB", "MB-339A", "MB-339APAN", "Hawk", "C-130J-30", "Christen Eagle II",
                       "P-51D", "P-51D-30-NA", "TF-51D", "P-47D-30", "P-47D-30bl1", "P-47D-40", "SpitfireLFMkIX",
                       "SpitfireLFMkIXCW", "MosquitoFBMkVI", "F4U-1D",
@@ -19612,7 +19865,8 @@ DCC_CATALOGS.modern = {
                      "Su-27", "MiG-29S", "Ka-50_3", "JF-17" },     -- v0.36: 20 of each type everywhere (was 4 / 8)
   -- Types that get no fixed slot (dynamic spawn only, DCS sets them up itself). v0.52: the La-7's fixed slot made
   -- the Mission Editor refuse its radio (old 124 MHz presets from pydcs after DCS updated the La-7).
-  fixedSlotSkip = { "La-7" },
+  -- v0.78: the F-104G is brand new - DCS sets up its slot itself (no radio presets from us to go stale).
+  fixedSlotSkip = { "La-7", "F-104G" },
 
   -- ---------------------------------------------------------------------------
   -- Phase 3
@@ -19652,6 +19906,7 @@ DCC_CATALOGS.modern = {
     ["M-2000C"]       = { A2A = true, A2G = true },
     ["Mirage-F1EE"]   = { A2A = true, A2G = true },
     ["Mirage-F1CE"]   = { A2A = true, A2G = true },
+    ["F-104G"]        = { A2A = true, A2G = true },   -- v0.78
     ["F-5E-3"]        = { A2A = true, A2G = true },
     ["AJS37"]         = { A2G = true },
     ["C-101CC"]       = { A2G = true },
