@@ -213,7 +213,8 @@ DCC.config = {
       "vikhr", "9m127", "9m114", "9m120", "shturm", "ataka", "hot3", "hot_3", "mistral",  -- Ka-50, Mi-24P, Gazelle
       "nurs.s-8", "nurs.c_8", "nurs.s_8", "nurs.s-13", "nurs.c_13", "nurs.s_5", "nurs.c_5", ".b_8", ".b-8", ".ub_32", ".ub-32",
       ".b_13", ".b-13", ".ub_16", ".ub-16", "upk_23", "gun pod", "gunpod", "fuel_tank_230",   -- rockets, pods, AH-64 tank
-      "fcr", "apg-78", "apg_78", "apg78", "longbow",                        -- v0.78: AH-64D fire control radar (MMA)
+      "fcr", "apg-78", "apg_78", "apg78", "longbow",                        -- v0.78: AH-64D fire control radar (MMA:
+                                                                             --   "AN/APG-78" in the rearm screen)
     },
     farpFuel       = 1000,    -- v0.44: fuel (tons, Mission Editor warehouse) at every FARP pad from mission start
     farpAtStart    = true,    -- v0.44: every town a side holds starts as a stocked FARP (also added once to an
