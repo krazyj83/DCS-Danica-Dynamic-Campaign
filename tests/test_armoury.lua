@@ -178,8 +178,8 @@ check("...not the C-802, Mk-82 or the MiG-21's PTB-800", not B.farpWeapon("weapo
 check("airbases keep 100", wh.items["weapons.missiles.AIM_120C"] == stock.advanced)
 -- v0.78 (team: FCR on the FARPs): the AH-64D's radar, whatever DCS calls it in the warehouse
 local fcrOk = true
-for _, n in ipairs({ "weapons.containers.AH-64D_FCR", "weapons.adapters.AN_APG-78", "weapons.containers.APG_78",
-                     "Longbow FCR" }) do
+for _, n in ipairs({ "AN/APG-78", "weapons.containers.AN/APG-78", "weapons.containers.AH-64D_FCR",
+                     "weapons.adapters.AN_APG-78", "weapons.containers.APG_78", "Longbow FCR" }) do
   if not B.farpWeapon(n) then fcrOk = false; print("    FCR not matched: " .. n) end
 end
 check("v0.78: the FCR (AH-64D radar) is a FARP item", fcrOk)

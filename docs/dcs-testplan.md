@@ -1347,7 +1347,7 @@ Feedback: v0.72, 24. nov: FARP'erne står enten i en skov eller midt i en by, me
 
 1. Tjek dcs.log efter start: "armoury: FCR (AH-64D radar) on FARP shelves: …". Står der et navn, eller "no FCR item
    found"?
-2. Spawn en AH-64D på en FARP, åbn Rearm/Refuel, kategori MMA: kan FCR monteres?
+2. Spawn en AH-64D på en FARP, åbn Rearm/Refuel, kategori MMA: kan AN/APG-78 (FCR) monteres?
 
 **Forvent:** FCR kan monteres på alle egne FARP'er (ikke tørre FARP'er). Står der "no FCR item found", så send
 udvikleren loggen – så hedder FCR noget andet i denne DCS-version.
