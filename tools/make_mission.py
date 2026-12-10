@@ -661,12 +661,31 @@ def build(theater_name, era, out, bundle, use_ctld=True, armoury="warehouse", te
             except Exception:  # usually: no free parking for this type here
                 return False
 
+        counts = catalog.get("fixedSlotCount", {})      # v0.79: some types get several (F-104G: no dynamic spawn)
         for t in wanted:
             if t not in types:
                 continue
-            if not any(place(t, name, ap) for _, name, ap in ordered) and \
-               not any(place(t, name, ap, capped=False) for _, name, ap in ordered):
+            want_n = int(counts.get(t, 1))
+            placed, at = 0, set()
+            for _, name, ap in ordered:                     # one per base, HQ and depots first
+                if placed >= want_n:
+                    break
+                if place(t, name, ap):
+                    placed += 1
+                    at.add(ap.id)
+            # past the share: a type that fits nowhere else gets its one slot; a fixedSlotCount type (no dynamic
+            # spawn, so the free apron is no use to it) gets the rest of its slots - still one per base
+            extra_ok = want_n if t in counts else 1
+            for _, name, ap in ordered:
+                if placed >= extra_ok:
+                    break
+                if ap.id not in at and place(t, name, ap, capped=False):
+                    placed += 1
+                    at.add(ap.id)
+            if placed == 0:
                 print(f"  no fixed slot for {t} ({side}): no parking left - dynamic spawn only")
+            elif placed < want_n:
+                print(f"  {t} ({side}): {placed} of {want_n} fixed slots (no parking left for more)")
 
     # AI aircraft templates (phase 3): late-activated, never fly themselves.
     # The engine clones them for CAP, CAS and intercept sorties.

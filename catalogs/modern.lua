@@ -106,8 +106,10 @@ DCC_CATALOGS.modern = {
                      "Su-27", "MiG-29S", "Ka-50_3", "JF-17" },     -- v0.36: 20 of each type everywhere (was 4 / 8)
   -- Types that get no fixed slot (dynamic spawn only, DCS sets them up itself). v0.52: the La-7's fixed slot made
   -- the Mission Editor refuse its radio (old 124 MHz presets from pydcs after DCS updated the La-7).
-  -- v0.78: the F-104G is brand new - DCS sets up its slot itself (no radio presets from us to go stale).
-  fixedSlotSkip = { "La-7", "F-104G" },
+  fixedSlotSkip = { "La-7" },
+  -- v0.79: more than one fixed slot for these types (one per base, HQ and depots first). The F-104G has no dynamic
+  -- spawn yet (early access), so fixed slots are the only way in.
+  fixedSlotCount = { ["F-104G"] = 6 },
 
   -- ---------------------------------------------------------------------------
   -- Phase 3

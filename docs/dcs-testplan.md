@@ -573,17 +573,20 @@ Feedback: v0.68, 15. nov: mange nye spillere med højt tab.
 
 ### P-115
 **F-104G til BLUE**
-`Status: IKKE TESTET` · Spillere: 1 (med F-104) · Kort: alle · Siden v0.78 · Offline: —
+`Status: RETEST` · Spillere: 1 (med F-104) · Kort: alle · Siden v0.78 · Offline: —
 
-1. Åbn dynamic spawn på en BLUE-flyveplads. Står F-104G på listen?
+1. Find F-104G i slot-listen (faste slots, BLUE): 6 stk., én på hver af 6 BLUE-flyvepladser.
 2. Spawn den, og tag en CAP- eller strike-mission fra *Mission board*.
 3. Tjek dcs.log efter make_mission/mission start: ingen fejl om "F-104G".
 
-**Forvent:** F-104G kan spawnes dynamisk på BLUE-flyvepladser og får A2A- og A2G-missioner. Ingen faste slots
-(DCS sætter slot, radio og våben op selv). Hvis typen ikke vises: tjek i Mission Editor, hvad flyet hedder
+**Forvent:** 6 faste F-104G-slots for BLUE; flyet starter koldt med fuld tank og UHF-presets (225-285 MHz) og får
+A2A- og A2G-missioner. (Dynamic spawn kommer først, når modulet understøtter det.) Hvis typen ikke vises: tjek i Mission Editor, hvad flyet hedder
 (enhedstype), og giv udvikleren navnet – kataloget bruger `F-104G`.
 
 Feedback: v0.77, 9. dec: F-104 er udgivet (early access) og skal med for BLUE.
+v0.78, 9. dec: F-104 var hverken på BLUE's liste eller i dynamic spawn. Typenavnet `F-104G` var rigtigt (holdets
+testmission), men early access-modulet har ingen dynamic spawn endnu.
+Rettet i v0.79.0: 6 faste slots til F-104G, sat op som Mission Editor gør det.
 
 ## P-200 · F10-menuer og missioner
 

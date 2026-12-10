@@ -6,6 +6,17 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.79.0 — 2026-12-09
+
+**Fixed**
+- **The F-104G could not be flown** (team: not on BLUE's list, not in dynamic spawn). The type name `F-104G` was
+  right (team's test mission), but the early-access module has no dynamic spawn yet, so DCS leaves it off that list
+  whatever the warehouse says. It now gets **6 fixed client slots**, one per BLUE airfield (HQ and depots first),
+  set up with the values the Mission Editor writes for it (fuel 2709 kg, two radios with its UHF presets, 127.5 MHz).
+  New catalog setting `fixedSlotCount` (several fixed slots for one type; past the apron share if needed, since such
+  a type cannot use the free apron anyway).
+- DCS test plan: P-115 to RETEST.
+
 ## 0.78.0 — 2026-12-09
 
 **Added**
