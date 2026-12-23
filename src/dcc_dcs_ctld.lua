@@ -99,7 +99,16 @@ function B.ctldConfigure()
   crates["Combat Vehicles"] = cv
   -- the supply crate: never unpacked; unloaded at an own base it is supply
   crates["Supply"] = { { unit = "DCC_SUPPLY", desc = string.format("Supply crate (%d SU)", CC().supplyCrateSU),
-                         weight = CC().supplyWeight, cratesRequired = 1, dccSupply = true } }
+                         weight = CC().supplyWeight, cratesRequired = 1, dccSupply = true, dccSU = CC().supplyCrateSU } }
+  -- v0.80: 25 / 50 SU for the larger aircraft only; the base pays what the crate holds
+  local bigOnly = {}
+  for _, t in ipairs(CC().bigCrateTypes or {}) do bigOnly[t] = true end
+  for _, bc in ipairs(CC().bigSupplyCrates or {}) do
+    table.insert(crates["Supply"], { unit = "DCC_SUPPLY", desc = string.format("Supply crate (%d SU, large aircraft)", bc.su),
+      weight = bc.weight, cratesRequired = 1, dccSupply = true, dccSU = bc.su, dccBig = true,
+      dccOnly = bigOnly, dccOnlyMsg = string.format("The %d SU supply crate needs a Chinook, Mi-8 or C-130J.", bc.su),
+      dccCharge = bc.su / CC().crateSU })
+  end
   set("spawnableCrates", crates)
   local weights = ctld.gs("groundVehicleWeights") or {}
   for t, kg in pairs(CC().vehicleWeights or {}) do weights[t] = kg end
@@ -243,6 +252,13 @@ local function refund(node, su)
 end
 
 local function isSupply(desc) return type(desc) == "table" and desc.dccSupply == true end
+local function crateSU(desc) return (type(desc) == "table" and desc.dccSU) or CC().supplyCrateSU end   -- v0.80
+
+-- v0.80: may this aircraft type carry the large (25 / 50 SU) supply crates inside?
+function B.bigCrateOk(typeName)
+  for _, t in ipairs(CC().bigCrateTypes or {}) do if t == typeName then return true end end
+  return false
+end
 
 -- v0.63: where a crate really is. CTLD's record can be empty after a parachute drop (a crate "at" the map's
 -- origin was lost), so a position near 0,0 is not taken: then the crate's own DCS object is asked.
@@ -323,7 +339,7 @@ function B.ctldCrateDown(crate, pos)
   local war = B.war
   local ns = war.state.nodes[node]
   local farpBefore, supBefore = war:farpStock(node), ns.supply or 0
-  war:deliverCrate(side, node, CC().supplyCrateSU)
+  war:deliverCrate(side, node, crateSU(crate.descriptor))
   local mgr = CTLDCrateManager.getInstance()
   if crate.fromParachute then
     -- v0.74: a parachuted crate stays where it landed for a while (beta 24 Nov: the parachutes vanished at once)
@@ -503,6 +519,25 @@ function B.ctldHook()
     local node = zone and B.ctld.zoneNode[zone.zoneName or ""]
     if not node or not B.war then return baseEmbark(self, unit, zone, template) end
     local want = B.ctldPlatoonsFor(template)
+    if B.war:baseTroopsOn() then
+      -- v0.80: the base's own troop pool (10, refilled over 12 h), like the carriers - the garrison stays
+      local side = sideOf(unit:getCoalition())
+      local left, mins = B.war:baseTroopsLeft(node)
+      if left < want then
+        say(unit, string.format("%s has %d platoon(s) of troops ready, you asked for %d.%s", B.war:nodeName(node),
+          left, want, mins and string.format(" The next is ready in %d min.", mins) or ""))
+        return false
+      end
+      if not baseEmbark(self, unit, zone, template) then return false end
+      local uname = unit:getName()
+      local pids = B.war:takeBaseTroops(side, node, want, uname) or {}
+      local tg = lastInTransit(self, uname)
+      if tg then tg._dccPids = pids end
+      addToPlayer(uname, pids)
+      say(unit, string.format("%d platoon(s) of troops aboard from %s (%d left there).", #pids, B.war:nodeName(node),
+        (B.war:baseTroopsLeft(node))))
+      return true
+    end
     local spare = #B.war.state.nodes[node].platoons - 1
     if spare < want then
       say(unit, string.format("%s cannot spare %d platoon(s) (%d to spare).", B.war:nodeName(node), want,
@@ -614,6 +649,21 @@ function B.ctldHook()
     end
   end
 
+  -- v0.80: the large supply crates go inside the larger aircraft only
+  local baseLoad = CM.loadCrate
+  CM.loadCrate = function(self, crateName, transport)
+    local crate = self.crates and self.crates[crateName]
+    if crate and isSupply(crate.descriptor) and crate.descriptor.dccBig and transport then
+      local tname = ok(transport.getTypeName, transport)
+      if not B.bigCrateOk(tname) then
+        say(transport, string.format("The %d SU supply crate is too big for the %s - it needs a Chinook, Mi-8 or "
+          .. "C-130J. Take the 10 SU crate.", crateSU(crate.descriptor), tostring(tname)))
+        return
+      end
+    end
+    return baseLoad(self, crateName, transport)
+  end
+
   -- a supply crate is never unpacked into anything
   local baseUnpack = CM.unpackCrate
   CM.unpackCrate = function(self, crateName, unpacker)
@@ -706,6 +756,11 @@ function B.ctldVehicleDown(desc, gname, side)
   if role == "SUPPLY" then
     war:deliverCrate(side, node, su)
     what = string.format("%s handed its load to %s (+%d SU)", tostring(desc.desc or desc.unit), war:nodeName(node), su)
+  elseif role == "ARTY" and not war:artilleryAllowed(side) then
+    -- v0.80: artillery is off for this side - the crate's load goes to the base as supply instead
+    war:deliverCrate(side, node, su)
+    what = string.format("artillery is off in this campaign - %s handed its load to %s (+%d SU)",
+      tostring(desc.desc or desc.unit), war:nodeName(node), su)
   elseif role == "ARTY" then
     local list, extra, revived = war:batteries(side), 0, false
     for _, b in ipairs(list) do
@@ -803,7 +858,8 @@ function B.ctldTransportOk(p)
   return type(caps) == "table" and caps.cratesEnabled == true
 end
 
-function B.ctldSupplyCrate(uname)
+function B.ctldSupplyCrate(uname, su)
+  su = su or CC().supplyCrateSU
   local p = B.players[uname]
   local u = p and ok(Unit.getByName, uname)
   if not (p and u and ok(u.isExist, u)) then return end
@@ -813,12 +869,17 @@ function B.ctldSupplyCrate(uname)
     u:getPoint(), coal, "cratesPickup") or {}
   if not next(zones) then return say(u, "No logistics here - land at a friendly airbase or town to load supply.") end
   local cm = CTLDCrateManager.getInstance()
-  local desc = cm:findDescriptorByWeight(CC().supplyWeight)
+  local weight = CC().supplyWeight
+  for _, bc in ipairs(CC().bigSupplyCrates or {}) do if bc.su == su then weight = bc.weight end end
+  if weight ~= CC().supplyWeight and not B.bigCrateOk(p.type) then
+    return say(u, string.format("The %d SU crate needs a Chinook, Mi-8 or C-130J.", su))
+  end
+  local desc = cm:findDescriptorByWeight(weight)
   if not desc then return say(u, "Supply crates are not available in this mission.") end
   local n = ok(cm.spawnCratesAligned, cm, { desc }, u, coal, uname, "menu_ctld") or 0
   if n > 0 then
     say(u, string.format("Supply crate (%d SU) is beside you. Load it: F10 > CTLD > Check Cargo / load nearby crate "
-      .. "(or sling it). Unload it at a friendly base for the supply.", CC().supplyCrateSU))
+      .. "(or sling it). Unload it at a friendly base for the supply.", crateSU(desc)))
   end
 end
 
@@ -828,6 +889,12 @@ function B.buildMenu(p)
   if p and p.gid and p.menu and B.ctldActive and not p.ground and B.ctldTransportOk(p) then
     missionCommands.addCommandForGroup(p.gid, string.format("Supply crate (%d SU)", CC().supplyCrateSU), p.menu,
       B.ctldSupplyCrate, p.unit)
+    if B.bigCrateOk(p.type) then                     -- v0.80: 25 / 50 SU for the larger aircraft
+      for _, bc in ipairs(CC().bigSupplyCrates or {}) do
+        missionCommands.addCommandForGroup(p.gid, string.format("Supply crate (%d SU)", bc.su), p.menu,
+          function(uname) B.ctldSupplyCrate(uname, bc.su) end, p.unit)
+      end
+    end
   end
 end
 
@@ -912,14 +979,21 @@ function B.pickupZoneList(side)
     local z = B.ctld.zones[id]
     if z and z.coal == coal then
       local spare = math.max(0, #war.state.nodes[id].platoons - 1)
-      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - troops: %d to spare",
-        war:nodeName(id), spare), key = id .. ":" .. spare }
+      local what = string.format("troops: %d to spare", spare)
+      if war:baseTroopsOn() then          -- v0.80: the base's own pool
+        local n, mins = war:baseTroopsLeft(id)
+        spare = n
+        what = string.format("troops: %d/%d%s", n, CC().baseTroops.pool or 10,
+          mins and string.format(" (next in %d min)", mins) or "")
+      end
+      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - %s",
+        war:nodeName(id), what), key = id .. ":" .. what }
       if z.farp then
         local pad = B.farpPadNames and ok(Airbase.getByName, B.farpPadNames(id, side)[1])
         local pp = pad and ok(pad.getPoint, pad)
         if pp then
-          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - troops: %d to spare",
-            war:nodeName(id), spare), key = id .. "f:" .. spare }
+          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - %s",
+            war:nodeName(id), what), key = id .. "f:" .. what }
         end
       end
     end

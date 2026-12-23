@@ -442,7 +442,9 @@ function B.buildSupportMenu(p)
   if p.supportMenu then ok(missionCommands.removeItemForGroup, p.gid, p.supportMenu) end
   local root = missionCommands.addSubMenuForGroup(p.gid, "Support")
   p.supportMenu = root
-  missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit)
+  if B.war:artilleryAllowed(p.side) then                 -- v0.80: none while artillery is off
+    missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit)
+  end
   missionCommands.addCommandForGroup(p.gid, "CAS pair on my map mark", root, B.callCas, p.unit)
   missionCommands.addCommandForGroup(p.gid, "AWACS picture", root, B.picture, p.unit)
   missionCommands.addCommandForGroup(p.gid, "Weapons stock here", root, B.showArmoury, p.unit)

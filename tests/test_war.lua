@@ -227,6 +227,73 @@ do
     check("...forming convoys survive a save and restore", #(r.state.convoyQueue or {}) == #(wq.state.convoyQueue or {}))
   end
 
+  -- v0.80 (team): no SCUDs and no AI artillery - hard to defend against, too much interruption
+  do
+    local wa = DCC.War.new(T, C, cfg, 80)
+    check("v0.80: no SCUD launchers", #wa:scuds() == 0 and cfg.ext3.scud.enabled == false)
+    check("...no artillery batteries on either side", #wa:batteries("blue") == 0 and #wa:batteries("red") == 0)
+    local sawArty, sawScud = false, false
+    for _ = 1, 200 do
+      wa:tick()
+      for _, m in pairs(wa.state.missions) do
+        if m.type == "ARTY" then sawArty = true end
+        if m.type == "SCUD" then sawScud = true end
+      end
+    end
+    check("...200 ticks: no ARTY or SCUD missions, no shelling", not sawArty and not sawScud)
+    local shelled = false
+    for _, e in ipairs(wa.state.events or {}) do if e.kind == "shelling" or e.kind == "scud" then shelled = true end end
+    check("...and no shelling or SCUD events", not shelled)
+    -- an older save that still has batteries, launchers and contacts of them: all gone after a restore
+    local snap = J.decode(J.encode(wa:snapshot()))
+    snap.artillery = { blue = { { id = "ba1", status = "up", node = wa.T.order[1] } }, red = { { id = "ra1", status = "up" } } }
+    snap.scuds = { { id = "sc1", side = "red", status = "up", last = 0 } }
+    snap.contacts = snap.contacts or { blue = {}, red = {} }
+    snap.contacts.blue = snap.contacts.blue or {}
+    snap.contacts.blue["arty:ra1"] = { kind = "arty", node = wa.T.order[1], tick = snap.tick or 0, source = "sensor" }
+    snap.contacts.blue["scud:sc1"] = { kind = "scud", node = wa.T.order[1], tick = snap.tick or 0, source = "sensor" }
+    local wr = DCC.War.restore(T, C, cfg, snap)
+    check("...an older save: its batteries and launchers are removed", #wr:batteries("blue") == 0
+      and #wr:batteries("red") == 0 and #wr:scuds() == 0)
+    check("...and so are their marks on the map", wr.state.contacts.blue["arty:ra1"] == nil
+      and wr.state.contacts.blue["scud:sc1"] == nil)
+  end
+
+  -- v0.80 (team): OVERWATCH - one per own base, bases under attack and on the front first
+  do
+    local wo = DCC.War.new(T, C, cfg, 81)
+    local cands = DCC.War.missionGenerators.OVERWATCH(wo, "blue")
+    local own = 0
+    for _, id in ipairs(wo.T.order) do
+      if wo.state.nodes[id].side == "blue" and wo.T.nodes[id].kind ~= "carrier" then own = own + 1 end
+    end
+    check("v0.80: an OVERWATCH candidate for every own base", #cands == own, #cands .. "/" .. own)
+    check("...flown by planes and helicopters alike", DCC.War.MISSION_NEEDS.OVERWATCH == "ANY")
+    local front
+    for _, c in ipairs(cands) do if c.prio == 2 then front = c end end
+    check("...front-line bases first", front ~= nil and front.label:find("front line", 1, true) ~= nil)
+    for _ = 1, 3 do wo:tick() end
+    local m
+    for _, mm in pairs(wo.state.missions) do if mm.type == "OVERWATCH" and mm.side == "blue" then m = mm end end
+    check("...on the board (at most perType)", m ~= nil)
+    local before = wo:bonusOf(m.target)
+    wo:takeMission(m.id, "pilotX", "Pilot X")
+    wo:completeMission(m.id, true)
+    check("done: the base is watched, its defenders fight 15 % better", wo:hasOverwatch("blue", m.target)
+      and math.abs(wo:bonusOf(m.target) / before - (1 + cfg.missions.overwatch.defenceBonus)) < 1e-6)
+    check("...and it has air cover", wo:hasAirCover("blue", m.target))
+    wo.state.tick = wo.state.tick + cfg.missions.overwatch.watchTicks + 1
+    check("...for 2 h", not wo:hasOverwatch("blue", m.target))
+    local m2
+    for _, mm in pairs(wo.state.missions) do if mm.type == "OVERWATCH" and mm.status == "open" and mm.side == "blue" then m2 = mm end end
+    if m2 then
+      wo.state.nodes[m2.target].side = "red"
+      check("...a base lost: its OVERWATCH expires", wo:missionOutcome(m2, {}) == "expired")
+      wo.state.nodes[m2.target].side = "blue"
+    end
+    check("invariants with overwatch", invariants(wo))
+  end
+
   -- v0.77 (players: RED should hit back): grudge against the base the raiders fly from -> strike package there
   do
     local wr = DCC.War.new(T, C, cfg, 77)

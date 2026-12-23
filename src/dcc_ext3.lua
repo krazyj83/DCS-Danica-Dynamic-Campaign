@@ -30,7 +30,9 @@ function War:initOps()
   st.shipping = st.shipping or {}
   st.popups = st.popups or {}
   st.amphibReady = st.amphibReady or {}
-  if not st.scuds then
+  if cfg.scud.enabled == false then
+    st.scuds = {}                             -- v0.80: SCUDs off (also clears an older save's launchers)
+  elseif not st.scuds then
     st.scuds = {}
     for i = 1, cfg.scud.launchers do
       st.scuds[i] = { id = "sc" .. i, side = cfg.scud.side, status = "up", last = st.tick - cfg.scud.everyTicks + 6 * i }
@@ -480,15 +482,17 @@ end
 -- ===========================================================================
 local function ST(self) return self.cfg.ctld.shipTroops or {} end
 
-local function shipTroopRec(self, shipId)
-  local c = ST(self)
-  self.state.shipTroops = self.state.shipTroops or {}
-  local r = self.state.shipTroops[shipId]
-  if not r then
-    r = { n = c.pool or 10, tick = self.state.tick }
-    self.state.shipTroops[shipId] = r
-  end
+-- One pool record (ships and, v0.80, bases): refills one platoon at a time, empty to full in refillHours.
+local function poolRec(self, tbl, key, c, side)
+  self.state[tbl] = self.state[tbl] or {}
+  local r = self.state[tbl][key]
   local pool = c.pool or 10
+  if not r or (side and r.side and r.side ~= side) then
+    -- new, or (bases) a captured base: the new owner starts empty, a pre-v0.80 save starts full
+    r = { n = (r and side) and 0 or pool, tick = self.state.tick, side = side }
+    self.state[tbl][key] = r
+  end
+  r.side = side or r.side
   local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool    -- ticks per platoon
   if r.n >= pool then
     r.n, r.tick = pool, self.state.tick
@@ -502,14 +506,18 @@ local function shipTroopRec(self, shipId)
   return r
 end
 
--- Platoons a ship can give now, and minutes until the next one (nil when full).
-function War:shipTroopsLeft(shipId)
-  local r = shipTroopRec(self, shipId)
-  local c = ST(self)
+local function poolLeft(self, r, c)
   local pool = c.pool or 10
   if r.n >= pool then return r.n, nil end
   local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool
   return r.n, math.max(1, math.ceil((r.tick + per - self.state.tick) * self.cfg.tickSeconds / 60))
+end
+
+local function shipTroopRec(self, shipId) return poolRec(self, "shipTroops", shipId, ST(self)) end
+
+-- Platoons a ship can give now, and minutes until the next one (nil when full).
+function War:shipTroopsLeft(shipId)
+  return poolLeft(self, shipTroopRec(self, shipId), ST(self))
 end
 
 function War:shipHasTroops(shipId)
@@ -535,5 +543,37 @@ function War:takeShipTroops(side, shipId, n, home, by)
   end
   self:log("ship_troops", side, string.format("%d platoon(s) of troops leave %s by helicopter (%d left)", n, s.name, r.n),
     { node = home })
+  return pids
+end
+
+-- ===========================================================================
+-- v0.80 (team: the carriers' replenish rule for troops at every base): each own base has its own pool of troops
+-- for helicopters and the Hercules - ctld.baseTroops.pool platoons, one back at a time, empty to full in
+-- refillHours - instead of taking platoons out of the garrison. A captured base starts empty for its new owner.
+-- ===========================================================================
+local function BT(self) return self.cfg.ctld.baseTroops or {} end
+
+function War:baseTroopsOn() return BT(self).enabled ~= false end
+
+function War:baseTroopsLeft(id)
+  local ns = self.state.nodes[id]
+  return poolLeft(self, poolRec(self, "baseTroops", id, BT(self), ns.side), BT(self))
+end
+
+-- n platoons leave the base with a helicopter: new platoons of that base, carried by `by`. nil if the pool is short.
+function War:takeBaseTroops(side, id, n, by)
+  local ns = self.state.nodes[id]
+  if not ns or ns.side ~= side then return nil end
+  local c = BT(self)
+  local r = poolRec(self, "baseTroops", id, c, side)
+  if r.n < n then return nil end
+  local was = r.n
+  r.n = r.n - n
+  if was >= (c.pool or 10) then r.tick = self.state.tick end   -- the refill clock starts now
+  local pids = {}
+  for _ = 1, n do
+    local pid = self:newPlatoon(side, "MECH_PLT", id)
+    if self:carryPlatoon(pid, by) then pids[#pids + 1] = pid end
+  end
   return pids
 end

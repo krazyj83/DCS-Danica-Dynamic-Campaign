@@ -170,6 +170,54 @@ check("...and one with no position at all is reported lost", B.ctldCrateDown(los
   and MOCK.texts[#MOCK.texts]:find("lost in the drop", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
 B.draw = rd
 
+print("Large supply crates: 25 and 50 SU for the larger aircraft (v0.80)")
+;(function()
+  local d25 = cm:findDescriptorByWeight(DCC.config.ctld.bigSupplyCrates[1].weight)
+  local d50 = cm:findDescriptorByWeight(DCC.config.ctld.bigSupplyCrates[2].weight)
+  check("25 and 50 SU supply crates exist in CTLD", d25 and d25.dccSU == 25 and d50 and d50.dccSU == 50)
+  check("...50 kg per SU, like the 10 SU crate", math.floor(d50.weight / 50 + 0.5) == math.floor(supplyDesc.weight / 10 + 0.5))
+  local hook = MOCK.spawnPlayer(BLUE, "CH-47Fbl1", kp.x + 300, kp.z + 40, "BigLift", true)
+  local hp = B.players[hook:getName()]
+  local huey = MOCK.spawnPlayer(BLUE, "UH-1H", kp.x + 320, kp.z - 40, "SmallLift", true)
+  local up = B.players[huey:getName()]
+  local hookMenu = table.concat(MOCK.menuItems(hp.gid), " | ")
+  local hueyMenu = table.concat(MOCK.menuItems(up.gid), " | ")
+  check("the Chinook's menu: 10, 25 and 50 SU crates", hookMenu:find("Supply crate (10 SU)", 1, true)
+    and hookMenu:find("Supply crate (25 SU)", 1, true) and hookMenu:find("Supply crate (50 SU)", 1, true) and true or false, hookMenu)
+  check("...the Huey's: only 10 SU", hueyMenu:find("Supply crate (10 SU)", 1, true) ~= nil
+    and not hueyMenu:find("(50 SU)", 1, true) and not hueyMenu:find("(25 SU)", 1, true), hueyMenu)
+  local kns = war.state.nodes.kutaisi
+  kns.supply = 200
+  local c50 = cm:spawnCrate(d50, { x = kp.x + 330, y = 0, z = kp.z + 40 }, BLUE, hook:getName(), "menu_ctld")
+  check("a Chinook requests a 50 SU crate: the base pays 50 SU", c50 ~= nil and math.abs(kns.supply - 150) < 0.01, kns.supply)
+  local s0 = kns.supply
+  local refused = cm:spawnCrate(d50, { x = kp.x + 340, y = 0, z = kp.z - 40 }, BLUE, huey:getName(), "menu_ctld")
+  check("...a Huey cannot request one (CTLD's own menu too), and pays nothing", refused == nil and kns.supply == s0)
+  cm:loadCrate(c50.crateName, huey)
+  check("...nor load one inside", c50:isOnGround() == true
+    and tostring(MOCK.texts[#MOCK.texts]):find("too big for the UH-1H", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
+  cm:loadCrate(c50.crateName, hook)
+  check("the Chinook loads it", c50:isOnGround() == false)
+  local dns = war.state.nodes[dest]
+  dns.supply = 0
+  local farp0 = war:farpStock(dest)
+  hook.x, hook.z = dp.x + 200, dp.z
+  cm:unloadCrate(c50.crateName, { x = dp.x + 210, y = 0, z = dp.z }, "menu_ctld")
+  local got = (dns.supply or 0) + (war:farpStock(dest) - farp0)
+  check("unloaded at an own base: 50 SU delivered", math.abs(got - 50) < 0.6, got)
+  hook.x, hook.z = kp.x + 300, kp.z + 40              -- back at Kutaisi (the base where the crate is ordered pays)
+  local c25 = cm:spawnCrate(d25, { x = kp.x + 350, y = 0, z = kp.z }, BLUE, hook:getName(), "menu_ctld")
+  check("a 25 SU crate costs 25 SU", c25 ~= nil and math.abs(kns.supply - (s0 - 25)) < 0.01, kns.supply)
+  B.ctldSupplyCrate(hook:getName(), 50)
+  local by = tostring(MOCK.texts[#MOCK.texts])
+  check("the Chinook's 50 SU menu item gives a 50 SU crate (passed through every menu wrapper)",
+    by:find("Supply crate (50 SU) is beside you", 1, true) ~= nil, by)
+  B.ctldSupplyCrate(huey:getName(), 50)
+  check("the Huey asking for 50 SU by menu is told which aircraft can", tostring(MOCK.texts[#MOCK.texts]):find("needs a Chinook", 1, true) ~= nil,
+    MOCK.texts[#MOCK.texts])
+  dns.supply = 50
+end)()
+
 print("C-130 airdrop: delivered where the crate lands, parachute stays (v0.74)")
 -- beta 24 Nov: RHINO's drop at Khashuri - each crate counted the moment it left the ramp and was deleted, so the
 -- parachutes vanished in mid-air; two crates had no position yet and were "lost"
@@ -207,6 +255,7 @@ MOCK.advance(3)
 check("one that lands away from any base is not delivered", war.state.nodes[dest].supply + war:farpStock(dest) == supD)
 
 print("Troops: pick up, reinforce")
+DCC.config.ctld.baseTroops.enabled = false   -- the garrison rule (v0.80 pools have their own test below)
 heli.x, heli.z = kp.x + 100, kp.z
 local std = tm:_findTemplate("Standard Group")
 local n0 = #ns.platoons
@@ -281,6 +330,50 @@ local tzz = zm:getLogisticZone(war:nodeName(town))
 check("captured town: its zone now RED", tzz and tzz.coalition == RED)
 war.state.nodes[town].side = "blue"
 B.opsPoll()
+
+print("Troop pools at every base (v0.80)")
+;(function()
+  -- team: the carriers' rule at every base - 10 platoons, one back at a time, full again after 12 h
+  DCC.config.ctld.baseTroops.enabled = true
+  local pool = DCC.config.ctld.baseTroops.pool
+  local garrison = #ns.platoons
+  check("a base's pool starts full (10)", war:baseTroopsLeft("kutaisi") == pool and pool == 10)
+  local hb = MOCK.spawnPlayer(BLUE, "UH-1H", kp.x + 120, kp.z + 20, "PoolHuey", true)
+  local pb = B.players[hb:getName()]
+  check("troops board from the pool", tm:embarkFromTroopZone(hb, tz, std) == true and #pb.troops == 1
+    and war:baseTroopsLeft("kutaisi") == pool - 1)
+  check("...the garrison stays as it was", #ns.platoons == garrison)
+  local pl = war.state.platoons[pb.troops[1]]
+  check("...a new BLUE platoon of the base, carried", pl and pl.side == "blue" and war.state.carried[pb.troops[1]] ~= nil)
+  war.state.baseTroops.kutaisi.n = 0
+  war.state.baseTroops.kutaisi.tick = war.state.tick
+  local hb2 = MOCK.spawnPlayer(BLUE, "UH-1H", kp.x + 140, kp.z - 20, "PoolHuey2", true)
+  check("an empty pool says no, and when the next platoon is ready", tm:embarkFromTroopZone(hb2, tz, std) == false
+    and tostring(MOCK.texts[#MOCK.texts]):find("next is ready in", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
+  local per = DCC.config.ctld.baseTroops.refillHours * 3600 / DCC.config.tickSeconds / pool
+  war.state.tick = war.state.tick + math.ceil(per)
+  check("...one platoon back after 72 min", war:baseTroopsLeft("kutaisi") == 1)
+  war.state.tick = war.state.tick + math.ceil(per * pool)
+  check("...full after 12 h, never more than 10", war:baseTroopsLeft("kutaisi") == pool)
+  -- captured: the new owner starts empty
+  local other
+  for _, id in ipairs(war.T.order) do
+    if id ~= "kutaisi" and war.state.nodes[id].side == "blue" and war.T.nodes[id].kind ~= "carrier" then other = id; break end
+  end
+  check("another base: full pool", war:baseTroopsLeft(other) == pool)
+  war.state.nodes[other].side = "red"
+  check("...captured by RED: its pool starts empty", war:baseTroopsLeft(other) == 0)
+  war.state.nodes[other].side = "blue"
+  war:baseTroopsLeft(other)
+  B.pickupKey = {}
+  B.drawPickupZones()
+  local labels = {}
+  for _, m in pairs(MOCK.marks) do
+    if m.kind == "text" and tostring(m.args[6]):find("^PICKUP Kutaisi") then labels[#labels + 1] = m.args[6] end
+  end
+  check("the map shows the pool: \"PICKUP Kutaisi - troops: 10/10\"", table.concat(labels, "|"):find("PICKUP Kutaisi - troops: 10/10", 1, true) ~= nil,
+    table.concat(labels, "|"))
+end)()
 
 print("Troops from the carriers (v0.78)")
 ;(function()
@@ -411,9 +504,14 @@ local _, fg = unpackAt("M1043 HMMWV Armament", kp.x + 30000, kp.z + 30000)
 check("unpacked in the field: stays a CTLD unit, no platoon", #ns.platoons == np2 and fg and MOCK.groups[fg] ~= nil)
 local bat = war:batteries("blue")
 local nb = #bat
-for _, b in ipairs(bat) do b.status = "up" end
+local supA = ns.supply
 unpackAt("M-109", kp.x + 500, kp.z)
-check("a howitzer unpacked at a base: a new artillery battery there", #bat == nb + 1 and bat[#bat].node == "kutaisi")
+check("v0.80: artillery off - a howitzer unpacked at a base adds no battery, its load becomes supply",
+  #bat == nb and nb == 0 and ns.supply > supA, #bat .. " batteries, " .. supA .. " -> " .. ns.supply)
+DCC.config.ground.artillerySides.blue = true          -- the old rule, for a server that turns artillery back on
+unpackAt("M-109", kp.x + 520, kp.z)
+check("...with artillery on: a new artillery battery there", #bat == nb + 1 and bat[#bat].node == "kutaisi")
+DCC.config.ground.artillerySides.blue = false
 ns.supply = 10
 local sup0 = ns.supply
 unpackAt("M 818", kp.x + 600, kp.z)
@@ -536,7 +634,7 @@ if fwh then for t, n in pairs(fwh.items or {}) do if not t:find("^weapons") then
 check("a dry FARP spawns no helicopters", fwh == nil or heliN == 0, heliN)
 local supDesc
 for _, list in pairs(ctld.gs("spawnableCrates")) do
-  for _, c in ipairs(list) do if c.dccSupply then supDesc = c end end
+  for _, c in ipairs(list) do if c.dccSupply and not c.dccBig then supDesc = c end end   -- the 10 SU crate
 end
 local sc = cm:spawnCrate(supDesc, { x = tp.x + 800, y = 0, z = tp.z }, BLUE, nil, "crate_spawn")
 local townSU = war.state.nodes[town].supply

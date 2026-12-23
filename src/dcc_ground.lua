@@ -32,10 +32,22 @@ function War:initGround()
   local st, cfg = self.state, G(self)
   st.artillery = st.artillery or {}
   for _, side in ipairs(SIDES) do
-    if not st.artillery[side] then
+    if cfg.artillerySides and cfg.artillerySides[side] == false then
+      st.artillery[side] = {}                 -- v0.80: off for this side (also clears an older save's batteries)
+    elseif not st.artillery[side] then
       st.artillery[side] = {}
       for i = 1, cfg.batteries do
         st.artillery[side][i] = { id = side:sub(1, 1) .. "a" .. i, status = "up", node = nil }
+      end
+    end
+  end
+  -- v0.80: what the enemy knew of switched-off artillery and SCUDs goes from the map too
+  for _, side in ipairs(SIDES) do
+    for key in pairs((st.contacts or {})[side] or {}) do
+      local enemy = U.otherSide(side)
+      if (key:find("^arty:") and not self:artilleryAllowed(enemy))
+         or (key:find("^scud:") and (self.cfg.ext3 and self.cfg.ext3.scud and self.cfg.ext3.scud.enabled == false)) then
+        st.contacts[side][key] = nil
       end
     end
   end
@@ -62,6 +74,10 @@ end
 -- Artillery
 -- ===========================================================================
 function War:batteries(side) return self.state.artillery[side] end
+function War:artilleryAllowed(side)          -- v0.80
+  local s = G(self).artillerySides
+  return not (s and s[side] == false)
+end
 
 -- Batteries move up behind the main effort (abstract: a battery "is at" a node).
 function War:placeArtillery()

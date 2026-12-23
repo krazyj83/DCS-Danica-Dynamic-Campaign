@@ -1,4 +1,4 @@
--- Danica Dynamic Campaign bundle 0.79.0 (generated - edit the sources, not this file)
+-- Danica Dynamic Campaign bundle 0.80.0 (generated - edit the sources, not this file)
 
 -- >>> src/dcc_config.lua
 do
@@ -12,7 +12,7 @@ do
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.79.0",
+  version         = "0.80.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -117,7 +117,8 @@ DCC.config = {
                 FARPSUP = 2, INTERCEPT = 3, HVAESCORT = 2, PKGESCORT = 2, MEDEVAC = 2, POW = 2,
                 AMPHIB = 1, SHIPSTRIKE = 2, SHIPESCORT = 2, SCUD = 2, POPUP = 3, TANKER = 1, ARTY = 2, FORT = 2, BRIDGE = 2,
                 RUNWAY = 1, SNATCH = 2, INDUSTRY = 1, COIN = 2,
-                ASSAULT = 4, HOLD = 4, GCONVOY = 3, MINESWEEP = 2, MINELAYER = 2, AIRASSAULT = 2 },   -- ground missions (CA players), mine sweeping
+                ASSAULT = 4, HOLD = 4, GCONVOY = 3, MINESWEEP = 2, MINELAYER = 2, AIRASSAULT = 2,
+                OVERWATCH = 8 },   -- v0.80: overwatch - bases under attack and on the front first   -- ground missions (CA players), mine sweeping
     heloRangeKm     = 110,    -- helicopters only see missions within ~60 nm of their spawn
     slowRangeKm     = 222,    -- slow movers (slowTypes) within ~120 nm
     slowTypes       = { "A-10A", "A-10C", "A-10C_2", "Su-25", "Su-25T", "L-39ZA", "C-101CC", "MB-339A",
@@ -131,6 +132,12 @@ DCC.config = {
     -- v0.77 (new pilots lost a lot): [E]/[M]/[H] on the board and the known threats in the briefing - from what the
     -- side knows (contacts), not the truth. HARD: a known SAM site within samKm; MEDIUM: over enemy ground, or
     -- known vehicles / MANPADS / artillery within groundKm; EASY: neither.
+    -- v0.80 (team: overwatch for planes and helicopters, a designated waypoint at each base): every own base has one
+    -- overwatch waypoint ("OW <base>" on the F10 map), stationKm from it toward the nearest enemy base. Stay within
+    -- planeKm (planes) / heloKm (helicopters) of it for planeMinutes / heloMinutes: the base is watched for
+    -- watchTicks (2 h) - its defenders fight defenceBonus better and it has air cover.
+    overwatch       = { enabled = true, stationKm = 4, planeKm = 12, heloKm = 3, planeMinutes = 20, heloMinutes = 15,
+                        watchTicks = 24, defenceBonus = 0.15, showWaypoints = true },
     difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3 },
     reconRadiusKm   = 8,      -- recon: overfly within this distance...
     reconMaxAglM    = 4500,   -- ...below this height
@@ -311,6 +318,10 @@ DCC.config = {
                                --   range (DCS option AC_ENGAGEMENT_RANGE_RESTRICTION; AAA and SAMs keep 100 %) -
                                --   helicopters were lost mostly to armour. 100 = off
     batteries      = 2,      -- artillery batteries per side
+    artillerySides = { blue = false, red = false },  -- v0.80 (team: artillery attacks are hard to defend against and
+                             --   interrupt too much): no AI artillery for these sides - no batteries, no shelling of
+                             --   bases, no battle support, no ARTY missions; batteries in a running save are removed.
+                             --   This also ends Support > Artillery and artillery crates for that side.
     artyFactor     = 1.3,    -- a supporting battery makes the enemy lose 30 % more per round
     batteryRebuildTicks = 72, batteryRebuildCost = 30,
     fortMax = 3, fortTicks = 72, fortCost = 10, fortBonus = 0.1,  -- dig in: +10 % per level every 6 h
@@ -452,11 +463,20 @@ DCC.config = {
     -- the Hercules, refilled one at a time - from empty to full in refillHours. The ship's own CTLD pickup zone rides
     -- it (radius zoneM); the troops are new platoons of the own base nearest the ship.
     showPickupZones  = true,   -- v0.78: draw pickup zones on the F10 map while the side has a troop-lift pilot up
+    -- v0.80 (team: the same replenish rule at every base): troops at a base come from its own pool, not the
+    -- garrison - pool platoons, one back at a time, empty to full in refillHours; a captured base starts empty.
+    -- enabled = false: the old rule (platoons out of the garrison, never the last one).
+    baseTroops       = { enabled = true, pool = 10, refillHours = 12 },
     shipTroops       = { enabled = true, pool = 10, refillHours = 12, kinds = { carrier = true }, zoneM = 200 },
     enabled          = true,   -- use CTLD when the mission loads it (else our own Cargo menu)
     crateSU          = 10,     -- every crate requested at a base costs that base this much supply
     supplyCrateSU    = 10,     -- a supply crate unloaded at a friendly base adds this much
     supplyWeight     = 500.01, -- kg; also CTLD's id for the supply crate
+    -- v0.80 (team: bigger supply crates for the larger aircraft): 25 and 50 SU crates, same 50 kg per SU. Only
+    -- `types` may request or load them inside (a sling load is left to DCS: 2500 kg is beyond a Huey anyway).
+    -- The weight is also CTLD's id for each crate, so every weight must differ.
+    bigSupplyCrates  = { { su = 25, weight = 1250.02 }, { su = 50, weight = 2500.03 } },
+    bigCrateTypes    = { "CH-47Fbl1", "Mi-8MT", "Mi-8MTV2", "C-130J-30", "Hercules" },
     zoneRadiusAirbaseM = 1500, -- pickup / logistic zone around an airbase
     zoneRadiusM      = 600,    -- around a town or carrier
     farpZoneRadiusM  = 300,    -- v0.56: around a town's own FARP pads (troops and crates of that town)
@@ -532,7 +552,9 @@ DCC.config = {
     carrier = { tankerTacan = 76, tankerCall = "SHL", respawnMin = 30, lifeMin = 120, retaskKm = 15,
                 capAltM = 6000, tankerAltM = 1800 },
     -- 4. SCUDs (RED)
-    scud = { side = "red", launchers = 2, everyTicks = 30, rangeKm = 300, damageSU = 15, runwayChance = 0.35,
+    scud = { enabled = false,    -- v0.80 (team: hard to defend against, too much interruption): no SCUDs; launchers
+                                 --   in a running save are removed
+             side = "red", launchers = 2, everyTicks = 30, rangeKm = 300, damageSU = 15, runwayChance = 0.35,
              depth = { 2, 4 }, scootTicks = 3, rebuildTicks = 144, rebuildSU = 60, impactKm = 30 },
     -- 7. pop-up threats near the front
     popup = { chance = 0.05, max = 3, lifeTicks = 18, manpadsShare = 0.6, spawnKm = 40, despawnKm = 60,
@@ -4741,10 +4763,22 @@ function War:initGround()
   local st, cfg = self.state, G(self)
   st.artillery = st.artillery or {}
   for _, side in ipairs(SIDES) do
-    if not st.artillery[side] then
+    if cfg.artillerySides and cfg.artillerySides[side] == false then
+      st.artillery[side] = {}                 -- v0.80: off for this side (also clears an older save's batteries)
+    elseif not st.artillery[side] then
       st.artillery[side] = {}
       for i = 1, cfg.batteries do
         st.artillery[side][i] = { id = side:sub(1, 1) .. "a" .. i, status = "up", node = nil }
+      end
+    end
+  end
+  -- v0.80: what the enemy knew of switched-off artillery and SCUDs goes from the map too
+  for _, side in ipairs(SIDES) do
+    for key in pairs((st.contacts or {})[side] or {}) do
+      local enemy = U.otherSide(side)
+      if (key:find("^arty:") and not self:artilleryAllowed(enemy))
+         or (key:find("^scud:") and (self.cfg.ext3 and self.cfg.ext3.scud and self.cfg.ext3.scud.enabled == false)) then
+        st.contacts[side][key] = nil
       end
     end
   end
@@ -4771,6 +4805,10 @@ end
 -- Artillery
 -- ===========================================================================
 function War:batteries(side) return self.state.artillery[side] end
+function War:artilleryAllowed(side)          -- v0.80
+  local s = G(self).artillerySides
+  return not (s and s[side] == false)
+end
 
 -- Batteries move up behind the main effort (abstract: a battery "is at" a node).
 function War:placeArtillery()
@@ -6128,7 +6166,9 @@ function War:initOps()
   st.shipping = st.shipping or {}
   st.popups = st.popups or {}
   st.amphibReady = st.amphibReady or {}
-  if not st.scuds then
+  if cfg.scud.enabled == false then
+    st.scuds = {}                             -- v0.80: SCUDs off (also clears an older save's launchers)
+  elseif not st.scuds then
     st.scuds = {}
     for i = 1, cfg.scud.launchers do
       st.scuds[i] = { id = "sc" .. i, side = cfg.scud.side, status = "up", last = st.tick - cfg.scud.everyTicks + 6 * i }
@@ -6578,15 +6618,17 @@ end
 -- ===========================================================================
 local function ST(self) return self.cfg.ctld.shipTroops or {} end
 
-local function shipTroopRec(self, shipId)
-  local c = ST(self)
-  self.state.shipTroops = self.state.shipTroops or {}
-  local r = self.state.shipTroops[shipId]
-  if not r then
-    r = { n = c.pool or 10, tick = self.state.tick }
-    self.state.shipTroops[shipId] = r
-  end
+-- One pool record (ships and, v0.80, bases): refills one platoon at a time, empty to full in refillHours.
+local function poolRec(self, tbl, key, c, side)
+  self.state[tbl] = self.state[tbl] or {}
+  local r = self.state[tbl][key]
   local pool = c.pool or 10
+  if not r or (side and r.side and r.side ~= side) then
+    -- new, or (bases) a captured base: the new owner starts empty, a pre-v0.80 save starts full
+    r = { n = (r and side) and 0 or pool, tick = self.state.tick, side = side }
+    self.state[tbl][key] = r
+  end
+  r.side = side or r.side
   local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool    -- ticks per platoon
   if r.n >= pool then
     r.n, r.tick = pool, self.state.tick
@@ -6600,14 +6642,18 @@ local function shipTroopRec(self, shipId)
   return r
 end
 
--- Platoons a ship can give now, and minutes until the next one (nil when full).
-function War:shipTroopsLeft(shipId)
-  local r = shipTroopRec(self, shipId)
-  local c = ST(self)
+local function poolLeft(self, r, c)
   local pool = c.pool or 10
   if r.n >= pool then return r.n, nil end
   local per = (c.refillHours or 12) * 3600 / self.cfg.tickSeconds / pool
   return r.n, math.max(1, math.ceil((r.tick + per - self.state.tick) * self.cfg.tickSeconds / 60))
+end
+
+local function shipTroopRec(self, shipId) return poolRec(self, "shipTroops", shipId, ST(self)) end
+
+-- Platoons a ship can give now, and minutes until the next one (nil when full).
+function War:shipTroopsLeft(shipId)
+  return poolLeft(self, shipTroopRec(self, shipId), ST(self))
 end
 
 function War:shipHasTroops(shipId)
@@ -6633,6 +6679,38 @@ function War:takeShipTroops(side, shipId, n, home, by)
   end
   self:log("ship_troops", side, string.format("%d platoon(s) of troops leave %s by helicopter (%d left)", n, s.name, r.n),
     { node = home })
+  return pids
+end
+
+-- ===========================================================================
+-- v0.80 (team: the carriers' replenish rule for troops at every base): each own base has its own pool of troops
+-- for helicopters and the Hercules - ctld.baseTroops.pool platoons, one back at a time, empty to full in
+-- refillHours - instead of taking platoons out of the garrison. A captured base starts empty for its new owner.
+-- ===========================================================================
+local function BT(self) return self.cfg.ctld.baseTroops or {} end
+
+function War:baseTroopsOn() return BT(self).enabled ~= false end
+
+function War:baseTroopsLeft(id)
+  local ns = self.state.nodes[id]
+  return poolLeft(self, poolRec(self, "baseTroops", id, BT(self), ns.side), BT(self))
+end
+
+-- n platoons leave the base with a helicopter: new platoons of that base, carried by `by`. nil if the pool is short.
+function War:takeBaseTroops(side, id, n, by)
+  local ns = self.state.nodes[id]
+  if not ns or ns.side ~= side then return nil end
+  local c = BT(self)
+  local r = poolRec(self, "baseTroops", id, c, side)
+  if r.n < n then return nil end
+  local was = r.n
+  r.n = r.n - n
+  if was >= (c.pool or 10) then r.tick = self.state.tick end   -- the refill clock starts now
+  local pids = {}
+  for _ = 1, n do
+    local pid = self:newPlatoon(side, "MECH_PLT", id)
+    if self:carryPlatoon(pid, by) then pids[#pids + 1] = pid end
+  end
   return pids
 end
 
@@ -7030,6 +7108,81 @@ function War:mainBase(side)
     end
   end
   return airbase
+end
+
+-- ===========================================================================
+-- v0.80: OVERWATCH (team: an overwatch mission for planes and helicopters, with a designated waypoint at each
+-- base). One per own base (the board shows the bases under threat first): fly to the base's overwatch waypoint
+-- and stay on station (bridge: missions.overwatch). Done: the base is watched for watchTicks - its defenders fight
+-- defenceBonus better and it has air cover.
+-- ===========================================================================
+local function OW(self) return self.cfg.missions.overwatch or {} end
+
+War.MISSION_NEEDS.OVERWATCH = "ANY"                  -- fighters, attack aircraft and helicopters alike
+do
+  local order, placed = {}, false
+  for _, t in ipairs(War.MISSION_ORDER) do
+    order[#order + 1] = t
+    if t == "CAP" then order[#order + 1] = "OVERWATCH"; placed = true end
+  end
+  if not placed then order[#order + 1] = "OVERWATCH" end
+  War.MISSION_ORDER = order
+end
+
+function gen.OVERWATCH(self, side)
+  local out = {}
+  if OW(self).enabled == false then return out end
+  local fighting = {}
+  for _, mv in pairs(self.state.moves) do
+    if mv.status == "fighting" then fighting[mv.to] = true end
+  end
+  for _, id in ipairs(self.T.order) do
+    local ns, tn = self.state.nodes[id], self.T.nodes[id]
+    if ns.side == side and tn.kind ~= "carrier" then
+      local front = false
+      for nb in pairs(tn.nb) do if self.state.nodes[nb].side == U.otherSide(side) then front = true end end
+      local prio = (fighting[id] and 3) or (front and 2) or (tn.depot and 1) or 0
+      out[#out + 1] = { type = "OVERWATCH", target = id, node = id, prio = prio,
+        label = "over " .. self:nodeName(id) .. (fighting[id] and " (under attack)" or (front and " (front line)" or "")) }
+    end
+  end
+  return out
+end
+
+function War:setOverwatch(side, id)
+  self.state.overwatch = self.state.overwatch or { blue = {}, red = {} }
+  self.state.overwatch[side][id] = self.state.tick + (OW(self).watchTicks or 24)
+  if self.setAirCover then self:setAirCover(side, id) end
+end
+
+function War:hasOverwatch(side, id)
+  local t = self.state.overwatch and self.state.overwatch[side] and self.state.overwatch[side][id]
+  return t ~= nil and t >= self.state.tick
+end
+
+local baseOutcomeOW = War.missionOutcome
+function War:missionOutcome(m, events)
+  if m.type == "OVERWATCH" then
+    return (self.state.nodes[m.target].side == m.side) and "open" or "expired"
+  end
+  return baseOutcomeOW(self, m, events)
+end
+
+local baseFinishOW = War.finishMission
+function War:finishMission(m, outcome)
+  if outcome == "done" and m.type == "OVERWATCH" then self:setOverwatch(m.side, m.target) end
+  return baseFinishOW(self, m, outcome)
+end
+
+-- A watched base's defenders fight better.
+local baseBonusOW = War.bonusOf
+function War:bonusOf(id)
+  local b = baseBonusOW(self, id)
+  local ns = self.state.nodes[id]
+  if ns and (ns.side == "blue" or ns.side == "red") and self:hasOverwatch(ns.side, id) then
+    b = b * (1 + (OW(self).defenceBonus or 0.15))
+  end
+  return b
 end
 
 end
@@ -12884,7 +13037,16 @@ function B.ctldConfigure()
   crates["Combat Vehicles"] = cv
   -- the supply crate: never unpacked; unloaded at an own base it is supply
   crates["Supply"] = { { unit = "DCC_SUPPLY", desc = string.format("Supply crate (%d SU)", CC().supplyCrateSU),
-                         weight = CC().supplyWeight, cratesRequired = 1, dccSupply = true } }
+                         weight = CC().supplyWeight, cratesRequired = 1, dccSupply = true, dccSU = CC().supplyCrateSU } }
+  -- v0.80: 25 / 50 SU for the larger aircraft only; the base pays what the crate holds
+  local bigOnly = {}
+  for _, t in ipairs(CC().bigCrateTypes or {}) do bigOnly[t] = true end
+  for _, bc in ipairs(CC().bigSupplyCrates or {}) do
+    table.insert(crates["Supply"], { unit = "DCC_SUPPLY", desc = string.format("Supply crate (%d SU, large aircraft)", bc.su),
+      weight = bc.weight, cratesRequired = 1, dccSupply = true, dccSU = bc.su, dccBig = true,
+      dccOnly = bigOnly, dccOnlyMsg = string.format("The %d SU supply crate needs a Chinook, Mi-8 or C-130J.", bc.su),
+      dccCharge = bc.su / CC().crateSU })
+  end
   set("spawnableCrates", crates)
   local weights = ctld.gs("groundVehicleWeights") or {}
   for t, kg in pairs(CC().vehicleWeights or {}) do weights[t] = kg end
@@ -13028,6 +13190,13 @@ local function refund(node, su)
 end
 
 local function isSupply(desc) return type(desc) == "table" and desc.dccSupply == true end
+local function crateSU(desc) return (type(desc) == "table" and desc.dccSU) or CC().supplyCrateSU end   -- v0.80
+
+-- v0.80: may this aircraft type carry the large (25 / 50 SU) supply crates inside?
+function B.bigCrateOk(typeName)
+  for _, t in ipairs(CC().bigCrateTypes or {}) do if t == typeName then return true end end
+  return false
+end
 
 -- v0.63: where a crate really is. CTLD's record can be empty after a parachute drop (a crate "at" the map's
 -- origin was lost), so a position near 0,0 is not taken: then the crate's own DCS object is asked.
@@ -13108,7 +13277,7 @@ function B.ctldCrateDown(crate, pos)
   local war = B.war
   local ns = war.state.nodes[node]
   local farpBefore, supBefore = war:farpStock(node), ns.supply or 0
-  war:deliverCrate(side, node, CC().supplyCrateSU)
+  war:deliverCrate(side, node, crateSU(crate.descriptor))
   local mgr = CTLDCrateManager.getInstance()
   if crate.fromParachute then
     -- v0.74: a parachuted crate stays where it landed for a while (beta 24 Nov: the parachutes vanished at once)
@@ -13288,6 +13457,25 @@ function B.ctldHook()
     local node = zone and B.ctld.zoneNode[zone.zoneName or ""]
     if not node or not B.war then return baseEmbark(self, unit, zone, template) end
     local want = B.ctldPlatoonsFor(template)
+    if B.war:baseTroopsOn() then
+      -- v0.80: the base's own troop pool (10, refilled over 12 h), like the carriers - the garrison stays
+      local side = sideOf(unit:getCoalition())
+      local left, mins = B.war:baseTroopsLeft(node)
+      if left < want then
+        say(unit, string.format("%s has %d platoon(s) of troops ready, you asked for %d.%s", B.war:nodeName(node),
+          left, want, mins and string.format(" The next is ready in %d min.", mins) or ""))
+        return false
+      end
+      if not baseEmbark(self, unit, zone, template) then return false end
+      local uname = unit:getName()
+      local pids = B.war:takeBaseTroops(side, node, want, uname) or {}
+      local tg = lastInTransit(self, uname)
+      if tg then tg._dccPids = pids end
+      addToPlayer(uname, pids)
+      say(unit, string.format("%d platoon(s) of troops aboard from %s (%d left there).", #pids, B.war:nodeName(node),
+        (B.war:baseTroopsLeft(node))))
+      return true
+    end
     local spare = #B.war.state.nodes[node].platoons - 1
     if spare < want then
       say(unit, string.format("%s cannot spare %d platoon(s) (%d to spare).", B.war:nodeName(node), want,
@@ -13399,6 +13587,21 @@ function B.ctldHook()
     end
   end
 
+  -- v0.80: the large supply crates go inside the larger aircraft only
+  local baseLoad = CM.loadCrate
+  CM.loadCrate = function(self, crateName, transport)
+    local crate = self.crates and self.crates[crateName]
+    if crate and isSupply(crate.descriptor) and crate.descriptor.dccBig and transport then
+      local tname = ok(transport.getTypeName, transport)
+      if not B.bigCrateOk(tname) then
+        say(transport, string.format("The %d SU supply crate is too big for the %s - it needs a Chinook, Mi-8 or "
+          .. "C-130J. Take the 10 SU crate.", crateSU(crate.descriptor), tostring(tname)))
+        return
+      end
+    end
+    return baseLoad(self, crateName, transport)
+  end
+
   -- a supply crate is never unpacked into anything
   local baseUnpack = CM.unpackCrate
   CM.unpackCrate = function(self, crateName, unpacker)
@@ -13491,6 +13694,11 @@ function B.ctldVehicleDown(desc, gname, side)
   if role == "SUPPLY" then
     war:deliverCrate(side, node, su)
     what = string.format("%s handed its load to %s (+%d SU)", tostring(desc.desc or desc.unit), war:nodeName(node), su)
+  elseif role == "ARTY" and not war:artilleryAllowed(side) then
+    -- v0.80: artillery is off for this side - the crate's load goes to the base as supply instead
+    war:deliverCrate(side, node, su)
+    what = string.format("artillery is off in this campaign - %s handed its load to %s (+%d SU)",
+      tostring(desc.desc or desc.unit), war:nodeName(node), su)
   elseif role == "ARTY" then
     local list, extra, revived = war:batteries(side), 0, false
     for _, b in ipairs(list) do
@@ -13588,7 +13796,8 @@ function B.ctldTransportOk(p)
   return type(caps) == "table" and caps.cratesEnabled == true
 end
 
-function B.ctldSupplyCrate(uname)
+function B.ctldSupplyCrate(uname, su)
+  su = su or CC().supplyCrateSU
   local p = B.players[uname]
   local u = p and ok(Unit.getByName, uname)
   if not (p and u and ok(u.isExist, u)) then return end
@@ -13598,12 +13807,17 @@ function B.ctldSupplyCrate(uname)
     u:getPoint(), coal, "cratesPickup") or {}
   if not next(zones) then return say(u, "No logistics here - land at a friendly airbase or town to load supply.") end
   local cm = CTLDCrateManager.getInstance()
-  local desc = cm:findDescriptorByWeight(CC().supplyWeight)
+  local weight = CC().supplyWeight
+  for _, bc in ipairs(CC().bigSupplyCrates or {}) do if bc.su == su then weight = bc.weight end end
+  if weight ~= CC().supplyWeight and not B.bigCrateOk(p.type) then
+    return say(u, string.format("The %d SU crate needs a Chinook, Mi-8 or C-130J.", su))
+  end
+  local desc = cm:findDescriptorByWeight(weight)
   if not desc then return say(u, "Supply crates are not available in this mission.") end
   local n = ok(cm.spawnCratesAligned, cm, { desc }, u, coal, uname, "menu_ctld") or 0
   if n > 0 then
     say(u, string.format("Supply crate (%d SU) is beside you. Load it: F10 > CTLD > Check Cargo / load nearby crate "
-      .. "(or sling it). Unload it at a friendly base for the supply.", CC().supplyCrateSU))
+      .. "(or sling it). Unload it at a friendly base for the supply.", crateSU(desc)))
   end
 end
 
@@ -13613,6 +13827,12 @@ function B.buildMenu(p)
   if p and p.gid and p.menu and B.ctldActive and not p.ground and B.ctldTransportOk(p) then
     missionCommands.addCommandForGroup(p.gid, string.format("Supply crate (%d SU)", CC().supplyCrateSU), p.menu,
       B.ctldSupplyCrate, p.unit)
+    if B.bigCrateOk(p.type) then                     -- v0.80: 25 / 50 SU for the larger aircraft
+      for _, bc in ipairs(CC().bigSupplyCrates or {}) do
+        missionCommands.addCommandForGroup(p.gid, string.format("Supply crate (%d SU)", bc.su), p.menu,
+          function(uname) B.ctldSupplyCrate(uname, bc.su) end, p.unit)
+      end
+    end
   end
 end
 
@@ -13697,14 +13917,21 @@ function B.pickupZoneList(side)
     local z = B.ctld.zones[id]
     if z and z.coal == coal then
       local spare = math.max(0, #war.state.nodes[id].platoons - 1)
-      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - troops: %d to spare",
-        war:nodeName(id), spare), key = id .. ":" .. spare }
+      local what = string.format("troops: %d to spare", spare)
+      if war:baseTroopsOn() then          -- v0.80: the base's own pool
+        local n, mins = war:baseTroopsLeft(id)
+        spare = n
+        what = string.format("troops: %d/%d%s", n, CC().baseTroops.pool or 10,
+          mins and string.format(" (next in %d min)", mins) or "")
+      end
+      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - %s",
+        war:nodeName(id), what), key = id .. ":" .. what }
       if z.farp then
         local pad = B.farpPadNames and ok(Airbase.getByName, B.farpPadNames(id, side)[1])
         local pp = pad and ok(pad.getPoint, pad)
         if pp then
-          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - troops: %d to spare",
-            war:nodeName(id), spare), key = id .. "f:" .. spare }
+          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - %s",
+            war:nodeName(id), what), key = id .. "f:" .. what }
         end
       end
     end
@@ -14210,7 +14437,9 @@ function B.buildSupportMenu(p)
   if p.supportMenu then ok(missionCommands.removeItemForGroup, p.gid, p.supportMenu) end
   local root = missionCommands.addSubMenuForGroup(p.gid, "Support")
   p.supportMenu = root
-  missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit)
+  if B.war:artilleryAllowed(p.side) then                 -- v0.80: none while artillery is off
+    missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit)
+  end
   missionCommands.addCommandForGroup(p.gid, "CAS pair on my map mark", root, B.callCas, p.unit)
   missionCommands.addCommandForGroup(p.gid, "AWACS picture", root, B.picture, p.unit)
   missionCommands.addCommandForGroup(p.gid, "Weapons stock here", root, B.showArmoury, p.unit)
@@ -16390,12 +16619,17 @@ if B.buildSupportMenu then
     if p.supportMenu then ok(missionCommands.removeItemForGroup, p.gid, p.supportMenu) end
     local root = missionCommands.addSubMenuForGroup(p.gid, "Support")
     p.supportMenu = root
-    missionCommands.addCommandForGroup(p.gid, "Artillery on the nearest enemy in sight", root,
-      function(uname) B.groundFire(uname, "enemy") end, p.unit)
-    missionCommands.addCommandForGroup(p.gid, "Artillery on my objective", root,
-      function(uname) B.groundFire(uname, "objective") end, p.unit)
+    local arty = B.war:artilleryAllowed(p.side)         -- v0.80: no artillery items while artillery is off
+    if arty then
+      missionCommands.addCommandForGroup(p.gid, "Artillery on the nearest enemy in sight", root,
+        function(uname) B.groundFire(uname, "enemy") end, p.unit)
+      missionCommands.addCommandForGroup(p.gid, "Artillery on my objective", root,
+        function(uname) B.groundFire(uname, "objective") end, p.unit)
+    end
     missionCommands.addCommandForGroup(p.gid, "Smoke screen ahead", root, B.groundSmoke, p.unit)
-    if B.callArtillery then missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit) end
+    if B.callArtillery and arty then
+      missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit)
+    end
     if B.callCas then missionCommands.addCommandForGroup(p.gid, "CAS pair on my map mark", root, B.callCas, p.unit) end
     if B.callIllumination then
       missionCommands.addCommandForGroup(p.gid, "Illumination on my map mark", root, B.callIllumination, p.unit)
@@ -18457,12 +18691,12 @@ end
 -- The supply crate menu belongs to the aircraft: whoever in it clicks, a lost record is picked up again.
 if B.ctldSupplyCrate then
   local baseCrate = B.ctldSupplyCrate
-  function B.ctldSupplyCrate(uname)
+  function B.ctldSupplyCrate(uname, ...)          -- v0.80: pass the crate size on (25 / 50 SU)
     if not B.players[uname] then
       local u = ok(Unit.getByName, uname)
       if u then B.adoptPlayer(u, "crate menu") end
     end
-    return baseCrate(uname)
+    return baseCrate(uname, ...)
   end
 end
 
@@ -19479,6 +19713,94 @@ coalition.addGroup = function(country, category, data)
     timer.scheduleFunction(function() pcall(B.restrictArmourVsAir, gname) end, nil, timer.getTime() + 1)
   end
   return g
+end
+
+-- ===========================================================================
+-- 5. OVERWATCH (v0.80): one designated waypoint per base, for planes and helicopters (model: dcc_ext4.lua)
+-- ===========================================================================
+local function OWC() return DCC.config.missions.overwatch or {} end
+
+-- The base's overwatch waypoint: stationKm from it toward the nearest enemy base (the base itself if none).
+function B.overwatchPoint(id)
+  local war, p = B.war, B.nodePos[id]
+  if not p then return nil end
+  local side, best, bestD = war.state.nodes[id].side, nil, nil
+  for _, nid in ipairs(war.T.order) do
+    local q = B.nodePos[nid]
+    if q and nid ~= id and war.state.nodes[nid].side == U.otherSide(side) then
+      local d = dist2D(p, q)
+      if not bestD or d < bestD then best, bestD = q, d end
+    end
+  end
+  if not best or bestD < 1 then return { x = p.x, y = p.y or 0, z = p.z } end
+  local k = math.min((OWC().stationKm or 4) * 1000, bestD / 2) / bestD
+  return { x = p.x + (best.x - p.x) * k, y = p.y or 0, z = p.z + (best.z - p.z) * k }
+end
+
+local baseMissionPosOW = B.missionPos
+function B.missionPos(m)
+  if m and m.type == "OVERWATCH" then return B.overwatchPoint(m.target) end
+  return baseMissionPosOW(m)
+end
+
+if B.EFFECT then
+  B.EFFECT.OVERWATCH = "Fly to the base's overwatch waypoint (OW on the F10 map) and stay on station: planes within "
+    .. "12 km for 20 min, helicopters within 3 km for 15 min. Engage what comes. The base is then watched for 2 h: "
+    .. "its defenders fight 15 % better and it has air cover."
+end
+
+local baseDetectOW = B.detect
+function B.detect()
+  baseDetectOW()
+  local war, c = B.war, OWC()
+  for uname, p in pairs(B.players) do
+    local m = p.mission and war.state.missions[p.mission]
+    local u = ok(Unit.getByName, uname)
+    if m and m.type == "OVERWATCH" and m.status == "open" and alive(u) then
+      if p.owFor ~= m.id then p.owFor, p.owSeconds, p.owOn = m.id, 0, false end
+      local wp = B.missionPos(m)
+      local km = p.heli and (c.heloKm or 3) or (c.planeKm or 12)
+      local need = (p.heli and (c.heloMinutes or 15) or (c.planeMinutes or 20)) * 60
+      if wp and dist2D(u:getPoint(), wp) <= km * 1000 then
+        if not p.owOn then
+          p.owOn = true
+          pcall(trigger.action.outTextForGroup, p.gid, string.format(
+            "OVERWATCH: on station over %s - stay within %d km of the waypoint for %d min.", war:nodeName(m.target),
+            km, math.ceil((need - p.owSeconds) / 60)), 15)
+        end
+        p.owSeconds = p.owSeconds + 10
+        if p.owSeconds >= need then
+          war:completeMission(m.id, true)
+          pcall(trigger.action.outTextForGroup, p.gid, string.format(
+            "OVERWATCH complete - %s is watched for 2 h: its defenders fight %d %% better.", war:nodeName(m.target),
+            math.floor((c.defenceBonus or 0.15) * 100 + 0.5)), 15)
+        end
+      elseif p.owOn then
+        p.owOn = false
+        pcall(trigger.action.outTextForGroup, p.gid, string.format("OVERWATCH: off station - back within %d km.", km), 10)
+      end
+    end
+  end
+end
+
+-- "OW <base>" at every own base's overwatch waypoint, for the owner (a watched base: "OW <base> - watched").
+local baseDrawOpsOW = B.drawOps
+function B.drawOps(newMark, toVec3)
+  baseDrawOpsOW(newMark, toVec3)
+  local war, c = B.war, OWC()
+  if c.enabled == false or c.showWaypoints == false then return end
+  local col = { 0.75, 0.95, 0.75, 1.0 }
+  for _, id in ipairs(war.T.order) do
+    local ns = war.state.nodes[id]
+    if (ns.side == "blue" or ns.side == "red") and war.T.nodes[id].kind ~= "carrier" then
+      local wp = B.overwatchPoint(id)
+      if wp then
+        local watched = war:hasOverwatch(ns.side, id)
+        trigger.action.textToAll(B.COAL[ns.side], newMark(), wp, col, { 0, 0, 0, 0.35 }, 10, true,
+          "OW " .. war:nodeName(id) .. (watched and " - watched" or ""))
+      end
+    end
+  end
 end
 
 end
