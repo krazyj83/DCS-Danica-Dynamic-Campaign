@@ -170,6 +170,54 @@ check("...and one with no position at all is reported lost", B.ctldCrateDown(los
   and MOCK.texts[#MOCK.texts]:find("lost in the drop", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
 B.draw = rd
 
+print("Large supply crates: 25 and 50 SU for the larger aircraft (v0.80)")
+;(function()
+  local d25 = cm:findDescriptorByWeight(DCC.config.ctld.bigSupplyCrates[1].weight)
+  local d50 = cm:findDescriptorByWeight(DCC.config.ctld.bigSupplyCrates[2].weight)
+  check("25 and 50 SU supply crates exist in CTLD", d25 and d25.dccSU == 25 and d50 and d50.dccSU == 50)
+  check("...50 kg per SU, like the 10 SU crate", math.floor(d50.weight / 50 + 0.5) == math.floor(supplyDesc.weight / 10 + 0.5))
+  local hook = MOCK.spawnPlayer(BLUE, "CH-47Fbl1", kp.x + 300, kp.z + 40, "BigLift", true)
+  local hp = B.players[hook:getName()]
+  local huey = MOCK.spawnPlayer(BLUE, "UH-1H", kp.x + 320, kp.z - 40, "SmallLift", true)
+  local up = B.players[huey:getName()]
+  local hookMenu = table.concat(MOCK.menuItems(hp.gid), " | ")
+  local hueyMenu = table.concat(MOCK.menuItems(up.gid), " | ")
+  check("the Chinook's menu: 10, 25 and 50 SU crates", hookMenu:find("Supply crate (10 SU)", 1, true)
+    and hookMenu:find("Supply crate (25 SU)", 1, true) and hookMenu:find("Supply crate (50 SU)", 1, true) and true or false, hookMenu)
+  check("...the Huey's: only 10 SU", hueyMenu:find("Supply crate (10 SU)", 1, true) ~= nil
+    and not hueyMenu:find("(50 SU)", 1, true) and not hueyMenu:find("(25 SU)", 1, true), hueyMenu)
+  local kns = war.state.nodes.kutaisi
+  kns.supply = 200
+  local c50 = cm:spawnCrate(d50, { x = kp.x + 330, y = 0, z = kp.z + 40 }, BLUE, hook:getName(), "menu_ctld")
+  check("a Chinook requests a 50 SU crate: the base pays 50 SU", c50 ~= nil and math.abs(kns.supply - 150) < 0.01, kns.supply)
+  local s0 = kns.supply
+  local refused = cm:spawnCrate(d50, { x = kp.x + 340, y = 0, z = kp.z - 40 }, BLUE, huey:getName(), "menu_ctld")
+  check("...a Huey cannot request one (CTLD's own menu too), and pays nothing", refused == nil and kns.supply == s0)
+  cm:loadCrate(c50.crateName, huey)
+  check("...nor load one inside", c50:isOnGround() == true
+    and tostring(MOCK.texts[#MOCK.texts]):find("too big for the UH-1H", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
+  cm:loadCrate(c50.crateName, hook)
+  check("the Chinook loads it", c50:isOnGround() == false)
+  local dns = war.state.nodes[dest]
+  dns.supply = 0
+  local farp0 = war:farpStock(dest)
+  hook.x, hook.z = dp.x + 200, dp.z
+  cm:unloadCrate(c50.crateName, { x = dp.x + 210, y = 0, z = dp.z }, "menu_ctld")
+  local got = (dns.supply or 0) + (war:farpStock(dest) - farp0)
+  check("unloaded at an own base: 50 SU delivered", math.abs(got - 50) < 0.6, got)
+  hook.x, hook.z = kp.x + 300, kp.z + 40              -- back at Kutaisi (the base where the crate is ordered pays)
+  local c25 = cm:spawnCrate(d25, { x = kp.x + 350, y = 0, z = kp.z }, BLUE, hook:getName(), "menu_ctld")
+  check("a 25 SU crate costs 25 SU", c25 ~= nil and math.abs(kns.supply - (s0 - 25)) < 0.01, kns.supply)
+  B.ctldSupplyCrate(hook:getName(), 50)
+  local by = tostring(MOCK.texts[#MOCK.texts])
+  check("the Chinook's 50 SU menu item gives a 50 SU crate (passed through every menu wrapper)",
+    by:find("Supply crate (50 SU) is beside you", 1, true) ~= nil, by)
+  B.ctldSupplyCrate(huey:getName(), 50)
+  check("the Huey asking for 50 SU by menu is told which aircraft can", tostring(MOCK.texts[#MOCK.texts]):find("needs a Chinook", 1, true) ~= nil,
+    MOCK.texts[#MOCK.texts])
+  dns.supply = 50
+end)()
+
 print("C-130 airdrop: delivered where the crate lands, parachute stays (v0.74)")
 -- beta 24 Nov: RHINO's drop at Khashuri - each crate counted the moment it left the ramp and was deleted, so the
 -- parachutes vanished in mid-air; two crates had no position yet and were "lost"
@@ -586,7 +634,7 @@ if fwh then for t, n in pairs(fwh.items or {}) do if not t:find("^weapons") then
 check("a dry FARP spawns no helicopters", fwh == nil or heliN == 0, heliN)
 local supDesc
 for _, list in pairs(ctld.gs("spawnableCrates")) do
-  for _, c in ipairs(list) do if c.dccSupply then supDesc = c end end
+  for _, c in ipairs(list) do if c.dccSupply and not c.dccBig then supDesc = c end end   -- the 10 SU crate
 end
 local sc = cm:spawnCrate(supDesc, { x = tp.x + 800, y = 0, z = tp.z }, BLUE, nil, "crate_spawn")
 local townSU = war.state.nodes[town].supply

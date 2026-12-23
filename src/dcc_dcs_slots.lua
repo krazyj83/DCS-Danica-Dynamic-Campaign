@@ -155,12 +155,12 @@ end
 -- The supply crate menu belongs to the aircraft: whoever in it clicks, a lost record is picked up again.
 if B.ctldSupplyCrate then
   local baseCrate = B.ctldSupplyCrate
-  function B.ctldSupplyCrate(uname)
+  function B.ctldSupplyCrate(uname, ...)          -- v0.80: pass the crate size on (25 / 50 SU)
     if not B.players[uname] then
       local u = ok(Unit.getByName, uname)
       if u then B.adoptPlayer(u, "crate menu") end
     end
-    return baseCrate(uname)
+    return baseCrate(uname, ...)
   end
 end
 

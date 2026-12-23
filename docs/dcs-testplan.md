@@ -110,6 +110,7 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-215](#p-215) | OVERWATCH (v0.80) |
 | [P-314](#p-314) | Ingen SCUDs / AI-artilleri (v0.80) |
 | [P-713](#p-713) | Troppepulje ved alle baser (v0.80) |
+| [P-714](#p-714) | Store forsyningskasser 25/50 SU (v0.80) |
 
 ---
 
@@ -1429,6 +1430,20 @@ ready … The next is ready in X min." Én deling tilbage efter 72 min, fuld eft
 tom.
 
 Feedback: v0.79, 23. dec: ønske: genopfyldningsreglen for tropper (som på hangarskibene) skal gælde alle baser.
+
+### P-714
+**Store forsyningskasser (25 og 50 SU)**
+`Status: IKKE TESTET` · Spillere: 1-2 (CH-47F / Mi-8 / C-130J og en UH-1H) · Kort: alle · Siden v0.80 · Offline: test_ctld
+
+1. I en CH-47F, Mi-8 eller C-130J ved en egen base: *F10 → Missions*. Står der *Supply crate (10 SU)*, *(25 SU)* og
+   *(50 SU)*? Bestil en 50 SU-kasse og se basens forsyning falde med 50.
+2. Load den indvendigt, flyv den til en anden egen base, og læs den af (eller kast den med faldskærm fra C-130J).
+3. I en UH-1H: står kun *Supply crate (10 SU)* i menuen? Prøv at loade en 50 SU-kasse, der står på jorden.
+
+**Forvent:** "+50 SU" ved modtagerbasen (FARP'en først). UH-1H: "The 50 SU supply crate is too big for the UH-1H …".
+Samme kasser i CTLD's *Request Equipment > Supply*, også kun for de store fly.
+
+Feedback: v0.79, 23. dec: ønske: forsyningskasser på 25 og 50 SU, som de større fly og helikoptere kan bære.
 
 ## P-800 · Søkrig og hangarskibe
 

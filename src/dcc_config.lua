@@ -468,6 +468,11 @@ DCC.config = {
     crateSU          = 10,     -- every crate requested at a base costs that base this much supply
     supplyCrateSU    = 10,     -- a supply crate unloaded at a friendly base adds this much
     supplyWeight     = 500.01, -- kg; also CTLD's id for the supply crate
+    -- v0.80 (team: bigger supply crates for the larger aircraft): 25 and 50 SU crates, same 50 kg per SU. Only
+    -- `types` may request or load them inside (a sling load is left to DCS: 2500 kg is beyond a Huey anyway).
+    -- The weight is also CTLD's id for each crate, so every weight must differ.
+    bigSupplyCrates  = { { su = 25, weight = 1250.02 }, { su = 50, weight = 2500.03 } },
+    bigCrateTypes    = { "CH-47Fbl1", "Mi-8MT", "Mi-8MTV2", "C-130J-30", "Hercules" },
     zoneRadiusAirbaseM = 1500, -- pickup / logistic zone around an airbase
     zoneRadiusM      = 600,    -- around a town or carrier
     farpZoneRadiusM  = 300,    -- v0.56: around a town's own FARP pads (troops and crates of that town)

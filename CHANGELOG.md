@@ -16,11 +16,22 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
   station). Done: the base is watched for 2 h - its defenders fight 15 % better and it has air cover
   (`OW <base> - watched`). Config `missions.overwatch`.
 
+- **Large supply crates** (team: 25 and 50 SU crates the larger aircraft can carry): in the F10 supply menu and
+  CTLD's *Request Equipment > Supply*, for the CH-47F, Mi-8 and C-130J only. The base pays what the crate holds;
+  50 kg per SU like the 10 SU crate (1250 / 2500 kg). Smaller aircraft can neither order nor load one inside
+  (a sling load is left to DCS physics). Config `ctld.bigSupplyCrates`, `ctld.bigCrateTypes`.
+
 **Changed**
 - **Troop pools at every base** (team: the carriers' replenish rule at all bases): troops loaded at a base come
   from its own pool of 10 platoons, one back every 72 min (empty to full in 12 h), instead of out of the garrison.
   The garrison stays; a captured base starts empty. The pickup labels on the F10 map show the pool
   ("PICKUP Kutaisi - troops: 7/10 (next in 40 min)"). Config `ctld.baseTroops` (`enabled = false`: the old rule).
+
+**Fixed**
+- The supply-crate menu wrapper from v0.58 dropped every argument but the aircraft, so a crate-size choice never
+  reached the crate code.
+- **The .miz files of v0.80's first build held the 0.79 engine**: the mission builder failed quietly (Pillow
+  missing after a workspace reset). Rebuilt; the engine version inside each .miz is now checked before release.
 
 **Removed**
 - **SCUDs and AI artillery** (team: hard to defend against, too much interruption). No SCUD launchers, no
@@ -28,7 +39,7 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
   missions. Launchers, batteries and their map contacts in a running save are removed at the next start. This also
   ends *Support > Artillery*; an artillery crate's load becomes supply. Config `ext3.scud.enabled`,
   `ground.artillerySides` (per side) bring them back.
-- DCS test plan: new P-215, P-314, P-713 (all in the Røgtest list); P-304 SPRUNGET OVER, P-1005 RETEST.
+- DCS test plan: new P-215, P-314, P-713, P-714 (all in the Røgtest list); P-304 SPRUNGET OVER, P-1005 RETEST.
 
 ## 0.79.0 — 2026-12-09
 

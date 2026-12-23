@@ -472,6 +472,11 @@ DCC.config = {
     crateSU          = 10,     -- every crate requested at a base costs that base this much supply
     supplyCrateSU    = 10,     -- a supply crate unloaded at a friendly base adds this much
     supplyWeight     = 500.01, -- kg; also CTLD's id for the supply crate
+    -- v0.80 (team: bigger supply crates for the larger aircraft): 25 and 50 SU crates, same 50 kg per SU. Only
+    -- `types` may request or load them inside (a sling load is left to DCS: 2500 kg is beyond a Huey anyway).
+    -- The weight is also CTLD's id for each crate, so every weight must differ.
+    bigSupplyCrates  = { { su = 25, weight = 1250.02 }, { su = 50, weight = 2500.03 } },
+    bigCrateTypes    = { "CH-47Fbl1", "Mi-8MT", "Mi-8MTV2", "C-130J-30", "Hercules" },
     zoneRadiusAirbaseM = 1500, -- pickup / logistic zone around an airbase
     zoneRadiusM      = 600,    -- around a town or carrier
     farpZoneRadiusM  = 300,    -- v0.56: around a town's own FARP pads (troops and crates of that town)
@@ -13032,7 +13037,16 @@ function B.ctldConfigure()
   crates["Combat Vehicles"] = cv
   -- the supply crate: never unpacked; unloaded at an own base it is supply
   crates["Supply"] = { { unit = "DCC_SUPPLY", desc = string.format("Supply crate (%d SU)", CC().supplyCrateSU),
-                         weight = CC().supplyWeight, cratesRequired = 1, dccSupply = true } }
+                         weight = CC().supplyWeight, cratesRequired = 1, dccSupply = true, dccSU = CC().supplyCrateSU } }
+  -- v0.80: 25 / 50 SU for the larger aircraft only; the base pays what the crate holds
+  local bigOnly = {}
+  for _, t in ipairs(CC().bigCrateTypes or {}) do bigOnly[t] = true end
+  for _, bc in ipairs(CC().bigSupplyCrates or {}) do
+    table.insert(crates["Supply"], { unit = "DCC_SUPPLY", desc = string.format("Supply crate (%d SU, large aircraft)", bc.su),
+      weight = bc.weight, cratesRequired = 1, dccSupply = true, dccSU = bc.su, dccBig = true,
+      dccOnly = bigOnly, dccOnlyMsg = string.format("The %d SU supply crate needs a Chinook, Mi-8 or C-130J.", bc.su),
+      dccCharge = bc.su / CC().crateSU })
+  end
   set("spawnableCrates", crates)
   local weights = ctld.gs("groundVehicleWeights") or {}
   for t, kg in pairs(CC().vehicleWeights or {}) do weights[t] = kg end
@@ -13176,6 +13190,13 @@ local function refund(node, su)
 end
 
 local function isSupply(desc) return type(desc) == "table" and desc.dccSupply == true end
+local function crateSU(desc) return (type(desc) == "table" and desc.dccSU) or CC().supplyCrateSU end   -- v0.80
+
+-- v0.80: may this aircraft type carry the large (25 / 50 SU) supply crates inside?
+function B.bigCrateOk(typeName)
+  for _, t in ipairs(CC().bigCrateTypes or {}) do if t == typeName then return true end end
+  return false
+end
 
 -- v0.63: where a crate really is. CTLD's record can be empty after a parachute drop (a crate "at" the map's
 -- origin was lost), so a position near 0,0 is not taken: then the crate's own DCS object is asked.
@@ -13256,7 +13277,7 @@ function B.ctldCrateDown(crate, pos)
   local war = B.war
   local ns = war.state.nodes[node]
   local farpBefore, supBefore = war:farpStock(node), ns.supply or 0
-  war:deliverCrate(side, node, CC().supplyCrateSU)
+  war:deliverCrate(side, node, crateSU(crate.descriptor))
   local mgr = CTLDCrateManager.getInstance()
   if crate.fromParachute then
     -- v0.74: a parachuted crate stays where it landed for a while (beta 24 Nov: the parachutes vanished at once)
@@ -13566,6 +13587,21 @@ function B.ctldHook()
     end
   end
 
+  -- v0.80: the large supply crates go inside the larger aircraft only
+  local baseLoad = CM.loadCrate
+  CM.loadCrate = function(self, crateName, transport)
+    local crate = self.crates and self.crates[crateName]
+    if crate and isSupply(crate.descriptor) and crate.descriptor.dccBig and transport then
+      local tname = ok(transport.getTypeName, transport)
+      if not B.bigCrateOk(tname) then
+        say(transport, string.format("The %d SU supply crate is too big for the %s - it needs a Chinook, Mi-8 or "
+          .. "C-130J. Take the 10 SU crate.", crateSU(crate.descriptor), tostring(tname)))
+        return
+      end
+    end
+    return baseLoad(self, crateName, transport)
+  end
+
   -- a supply crate is never unpacked into anything
   local baseUnpack = CM.unpackCrate
   CM.unpackCrate = function(self, crateName, unpacker)
@@ -13760,7 +13796,8 @@ function B.ctldTransportOk(p)
   return type(caps) == "table" and caps.cratesEnabled == true
 end
 
-function B.ctldSupplyCrate(uname)
+function B.ctldSupplyCrate(uname, su)
+  su = su or CC().supplyCrateSU
   local p = B.players[uname]
   local u = p and ok(Unit.getByName, uname)
   if not (p and u and ok(u.isExist, u)) then return end
@@ -13770,12 +13807,17 @@ function B.ctldSupplyCrate(uname)
     u:getPoint(), coal, "cratesPickup") or {}
   if not next(zones) then return say(u, "No logistics here - land at a friendly airbase or town to load supply.") end
   local cm = CTLDCrateManager.getInstance()
-  local desc = cm:findDescriptorByWeight(CC().supplyWeight)
+  local weight = CC().supplyWeight
+  for _, bc in ipairs(CC().bigSupplyCrates or {}) do if bc.su == su then weight = bc.weight end end
+  if weight ~= CC().supplyWeight and not B.bigCrateOk(p.type) then
+    return say(u, string.format("The %d SU crate needs a Chinook, Mi-8 or C-130J.", su))
+  end
+  local desc = cm:findDescriptorByWeight(weight)
   if not desc then return say(u, "Supply crates are not available in this mission.") end
   local n = ok(cm.spawnCratesAligned, cm, { desc }, u, coal, uname, "menu_ctld") or 0
   if n > 0 then
     say(u, string.format("Supply crate (%d SU) is beside you. Load it: F10 > CTLD > Check Cargo / load nearby crate "
-      .. "(or sling it). Unload it at a friendly base for the supply.", CC().supplyCrateSU))
+      .. "(or sling it). Unload it at a friendly base for the supply.", crateSU(desc)))
   end
 end
 
@@ -13785,6 +13827,12 @@ function B.buildMenu(p)
   if p and p.gid and p.menu and B.ctldActive and not p.ground and B.ctldTransportOk(p) then
     missionCommands.addCommandForGroup(p.gid, string.format("Supply crate (%d SU)", CC().supplyCrateSU), p.menu,
       B.ctldSupplyCrate, p.unit)
+    if B.bigCrateOk(p.type) then                     -- v0.80: 25 / 50 SU for the larger aircraft
+      for _, bc in ipairs(CC().bigSupplyCrates or {}) do
+        missionCommands.addCommandForGroup(p.gid, string.format("Supply crate (%d SU)", bc.su), p.menu,
+          function(uname) B.ctldSupplyCrate(uname, bc.su) end, p.unit)
+      end
+    end
   end
 end
 
@@ -18643,12 +18691,12 @@ end
 -- The supply crate menu belongs to the aircraft: whoever in it clicks, a lost record is picked up again.
 if B.ctldSupplyCrate then
   local baseCrate = B.ctldSupplyCrate
-  function B.ctldSupplyCrate(uname)
+  function B.ctldSupplyCrate(uname, ...)          -- v0.80: pass the crate size on (25 / 50 SU)
     if not B.players[uname] then
       local u = ok(Unit.getByName, uname)
       if u then B.adoptPlayer(u, "crate menu") end
     end
-    return baseCrate(uname)
+    return baseCrate(uname, ...)
   end
 end
 
