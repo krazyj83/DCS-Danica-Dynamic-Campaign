@@ -3,6 +3,9 @@
 --   python tools/run_lua.py tests/test_ext4.lua
 -- ============================================================================
 
+-- v0.80: artillery and SCUDs are off by default; this suite tests them, so they are on here
+DCC.config.ground.artillerySides = { blue = true, red = true }
+DCC.config.ext3.scud.enabled = true
 local passed, failed = 0, 0
 local function check(name, cond, detail)
   if cond then passed = passed + 1; print("  ok   " .. name)
@@ -395,6 +398,13 @@ local items = table.concat(MOCK.menuItems(bg.id), " | ")
 check("Support menu: artillery on the nearest enemy / objective", items:find("Artillery on the nearest enemy in sight", 1, true)
   and items:find("Artillery on my objective", 1, true))
 check("...no AWACS picture or armoury for a tank", not items:find("AWACS picture", 1, true))
+DCC.config.ground.artillerySides.blue = false
+B.buildSupportMenu(B.players[driver:getName()])
+local itemsOff = table.concat(MOCK.menuItems(bg.id), " | ")
+check("v0.80: artillery off - no artillery in the Support menu, smoke stays", not itemsOff:find("Artillery", 1, true)
+  and itemsOff:find("Smoke screen ahead", 1, true) ~= nil, itemsOff)
+DCC.config.ground.artillerySides.blue = true
+B.buildSupportMenu(B.players[driver:getName()])
 local bat = war:batteries("blue")[1]
 bat.node, bat.status = gnode, "up"
 war.state.nodes[gnode].supply = 100
@@ -1113,6 +1123,71 @@ print(" v0.77: difficulty, threats, retaliation, damaged AI, armour vs helicopte
   check("...AAA / SAMs keep their full range", not (aaa.options and aaa.options[24]))
   AI.Option.Ground.id.AC_ENGAGEMENT_RANGE_RESTRICTION = nil
   MOCK.UnitMT.hasAttribute = realHas
+end)()
+
+print(" OVERWATCH (v0.80)")
+;(function()
+  -- team: overwatch for planes and helicopters, a designated waypoint at each base
+  local oid
+  for _, id in ipairs(war.T.order) do
+    local front = false
+    for nb in pairs(war.T.nodes[id].nb) do if war.state.nodes[nb].side == "red" then front = true end end
+    if war.state.nodes[id].side == "blue" and front and war.T.nodes[id].kind ~= "carrier" then oid = id; break end
+  end
+  local base = B.nodePos[oid]
+  local wp = B.overwatchPoint(oid)
+  local d = math.sqrt((wp.x - base.x) ^ 2 + (wp.z - base.z) ^ 2)
+  check("the base's overwatch waypoint: 4 km out, toward the enemy", math.abs(d - DCC.config.missions.overwatch.stationKm * 1000) < 1
+    or d < DCC.config.missions.overwatch.stationKm * 1000, d)
+  check("...the same every time", B.overwatchPoint(oid).x == wp.x and B.overwatchPoint(oid).z == wp.z)
+  local function newMission()
+    local mid = war:newId("m")
+    war.state.missions[mid] = { id = mid, type = "OVERWATCH", side = "blue", target = oid, node = oid, label = "over " .. oid,
+      status = "open", taken = {}, created = war.state.tick, needs = "ANY", base = {} }
+    return war.state.missions[mid]
+  end
+  local m = newMission()
+  check("...it is the mission's target point", B.missionPos(m).x == wp.x)
+  -- a helicopter: within 3 km for 15 min
+  local helo = MOCK.spawnPlayer(BLUE, "AH-64D_BLK_II", wp.x + 1000, wp.z, "OWApache", true)
+  helo.air = true
+  local hp = B.registerPlayer(helo)
+  B.takeMission({ unit = helo:getName(), mid = m.id })
+  B.detect()
+  check("helicopter on station: told how long to stay", tostring(MOCK.lastGroupText(hp.gid)):find("OVERWATCH: on station", 1, true) ~= nil,
+    MOCK.lastGroupText(hp.gid))
+  for _ = 1, DCC.config.missions.overwatch.heloMinutes * 6 - 2 do B.detect() end
+  check("...not done before 15 min", m.status == "open")
+  B.detect(); B.detect()
+  check("...15 min on station: done, the base is watched", m.status == "done" and war:hasOverwatch("blue", oid))
+  check("...and told so", tostring(MOCK.lastGroupText(hp.gid)):find("OVERWATCH complete", 1, true) ~= nil)
+  -- a plane: within 12 km counts, for 20 min
+  war.state.overwatch.blue[oid] = nil
+  local m2 = newMission()
+  local jet = MOCK.spawnPlayer(BLUE, "F-16C_50", wp.x + 9000, wp.z, "OWViper", false)
+  jet.air = true
+  local jp = B.registerPlayer(jet)
+  B.takeMission({ unit = jet:getName(), mid = m2.id })
+  for _ = 1, DCC.config.missions.overwatch.heloMinutes * 6 + 2 do B.detect() end
+  check("a plane 9 km out is on station, but needs 20 min", m2.status == "open" and jp.owOn == true)
+  jet.x = wp.x + 30000
+  B.detect()
+  check("...off station: told to come back", tostring(MOCK.lastGroupText(jp.gid)):find("off station", 1, true) ~= nil)
+  jet.x = wp.x + 9000
+  for _ = 1, 40 do B.detect() end
+  check("...20 min on station: done", m2.status == "done")
+  -- the waypoint on the F10 map
+  B.draw()
+  local owTxt
+  for _, mk in pairs(MOCK.marks) do
+    if mk.kind == "text" and tostring(mk.args[6]) == "OW " .. war:nodeName(oid) .. " - watched" then owTxt = mk end
+  end
+  check("\"OW <base> - watched\" at the waypoint on BLUE's F10 map", owTxt ~= nil and owTxt.coal == BLUE
+    and owTxt.args[1].x == wp.x)
+  local wps = 0
+  for _, mk in pairs(MOCK.marks) do if mk.kind == "text" and tostring(mk.args[6]):find("^OW ") then wps = wps + 1 end end
+  check("...a waypoint for every base", wps >= 10, wps)
+  helo:destroy(); jet:destroy()
 end)()
 
 print(" New pilots (v0.69)")

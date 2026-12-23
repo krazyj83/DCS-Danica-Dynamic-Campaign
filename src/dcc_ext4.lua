@@ -389,3 +389,78 @@ function War:mainBase(side)
   end
   return airbase
 end
+
+-- ===========================================================================
+-- v0.80: OVERWATCH (team: an overwatch mission for planes and helicopters, with a designated waypoint at each
+-- base). One per own base (the board shows the bases under threat first): fly to the base's overwatch waypoint
+-- and stay on station (bridge: missions.overwatch). Done: the base is watched for watchTicks - its defenders fight
+-- defenceBonus better and it has air cover.
+-- ===========================================================================
+local function OW(self) return self.cfg.missions.overwatch or {} end
+
+War.MISSION_NEEDS.OVERWATCH = "ANY"                  -- fighters, attack aircraft and helicopters alike
+do
+  local order, placed = {}, false
+  for _, t in ipairs(War.MISSION_ORDER) do
+    order[#order + 1] = t
+    if t == "CAP" then order[#order + 1] = "OVERWATCH"; placed = true end
+  end
+  if not placed then order[#order + 1] = "OVERWATCH" end
+  War.MISSION_ORDER = order
+end
+
+function gen.OVERWATCH(self, side)
+  local out = {}
+  if OW(self).enabled == false then return out end
+  local fighting = {}
+  for _, mv in pairs(self.state.moves) do
+    if mv.status == "fighting" then fighting[mv.to] = true end
+  end
+  for _, id in ipairs(self.T.order) do
+    local ns, tn = self.state.nodes[id], self.T.nodes[id]
+    if ns.side == side and tn.kind ~= "carrier" then
+      local front = false
+      for nb in pairs(tn.nb) do if self.state.nodes[nb].side == U.otherSide(side) then front = true end end
+      local prio = (fighting[id] and 3) or (front and 2) or (tn.depot and 1) or 0
+      out[#out + 1] = { type = "OVERWATCH", target = id, node = id, prio = prio,
+        label = "over " .. self:nodeName(id) .. (fighting[id] and " (under attack)" or (front and " (front line)" or "")) }
+    end
+  end
+  return out
+end
+
+function War:setOverwatch(side, id)
+  self.state.overwatch = self.state.overwatch or { blue = {}, red = {} }
+  self.state.overwatch[side][id] = self.state.tick + (OW(self).watchTicks or 24)
+  if self.setAirCover then self:setAirCover(side, id) end
+end
+
+function War:hasOverwatch(side, id)
+  local t = self.state.overwatch and self.state.overwatch[side] and self.state.overwatch[side][id]
+  return t ~= nil and t >= self.state.tick
+end
+
+local baseOutcomeOW = War.missionOutcome
+function War:missionOutcome(m, events)
+  if m.type == "OVERWATCH" then
+    return (self.state.nodes[m.target].side == m.side) and "open" or "expired"
+  end
+  return baseOutcomeOW(self, m, events)
+end
+
+local baseFinishOW = War.finishMission
+function War:finishMission(m, outcome)
+  if outcome == "done" and m.type == "OVERWATCH" then self:setOverwatch(m.side, m.target) end
+  return baseFinishOW(self, m, outcome)
+end
+
+-- A watched base's defenders fight better.
+local baseBonusOW = War.bonusOf
+function War:bonusOf(id)
+  local b = baseBonusOW(self, id)
+  local ns = self.state.nodes[id]
+  if ns and (ns.side == "blue" or ns.side == "red") and self:hasOverwatch(ns.side, id) then
+    b = b * (1 + (OW(self).defenceBonus or 0.15))
+  end
+  return b
+end

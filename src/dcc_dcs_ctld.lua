@@ -503,6 +503,25 @@ function B.ctldHook()
     local node = zone and B.ctld.zoneNode[zone.zoneName or ""]
     if not node or not B.war then return baseEmbark(self, unit, zone, template) end
     local want = B.ctldPlatoonsFor(template)
+    if B.war:baseTroopsOn() then
+      -- v0.80: the base's own troop pool (10, refilled over 12 h), like the carriers - the garrison stays
+      local side = sideOf(unit:getCoalition())
+      local left, mins = B.war:baseTroopsLeft(node)
+      if left < want then
+        say(unit, string.format("%s has %d platoon(s) of troops ready, you asked for %d.%s", B.war:nodeName(node),
+          left, want, mins and string.format(" The next is ready in %d min.", mins) or ""))
+        return false
+      end
+      if not baseEmbark(self, unit, zone, template) then return false end
+      local uname = unit:getName()
+      local pids = B.war:takeBaseTroops(side, node, want, uname) or {}
+      local tg = lastInTransit(self, uname)
+      if tg then tg._dccPids = pids end
+      addToPlayer(uname, pids)
+      say(unit, string.format("%d platoon(s) of troops aboard from %s (%d left there).", #pids, B.war:nodeName(node),
+        (B.war:baseTroopsLeft(node))))
+      return true
+    end
     local spare = #B.war.state.nodes[node].platoons - 1
     if spare < want then
       say(unit, string.format("%s cannot spare %d platoon(s) (%d to spare).", B.war:nodeName(node), want,
@@ -706,6 +725,11 @@ function B.ctldVehicleDown(desc, gname, side)
   if role == "SUPPLY" then
     war:deliverCrate(side, node, su)
     what = string.format("%s handed its load to %s (+%d SU)", tostring(desc.desc or desc.unit), war:nodeName(node), su)
+  elseif role == "ARTY" and not war:artilleryAllowed(side) then
+    -- v0.80: artillery is off for this side - the crate's load goes to the base as supply instead
+    war:deliverCrate(side, node, su)
+    what = string.format("artillery is off in this campaign - %s handed its load to %s (+%d SU)",
+      tostring(desc.desc or desc.unit), war:nodeName(node), su)
   elseif role == "ARTY" then
     local list, extra, revived = war:batteries(side), 0, false
     for _, b in ipairs(list) do
@@ -912,14 +936,21 @@ function B.pickupZoneList(side)
     local z = B.ctld.zones[id]
     if z and z.coal == coal then
       local spare = math.max(0, #war.state.nodes[id].platoons - 1)
-      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - troops: %d to spare",
-        war:nodeName(id), spare), key = id .. ":" .. spare }
+      local what = string.format("troops: %d to spare", spare)
+      if war:baseTroopsOn() then          -- v0.80: the base's own pool
+        local n, mins = war:baseTroopsLeft(id)
+        spare = n
+        what = string.format("troops: %d/%d%s", n, CC().baseTroops.pool or 10,
+          mins and string.format(" (next in %d min)", mins) or "")
+      end
+      out[#out + 1] = { pos = B.nodePos[id], r = zoneRadius(id), text = string.format("PICKUP %s - %s",
+        war:nodeName(id), what), key = id .. ":" .. what }
       if z.farp then
         local pad = B.farpPadNames and ok(Airbase.getByName, B.farpPadNames(id, side)[1])
         local pp = pad and ok(pad.getPoint, pad)
         if pp then
-          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - troops: %d to spare",
-            war:nodeName(id), spare), key = id .. "f:" .. spare }
+          out[#out + 1] = { pos = pp, r = CC().farpZoneRadiusM, text = string.format("PICKUP %s FARP - %s",
+            war:nodeName(id), what), key = id .. "f:" .. what }
         end
       end
     end

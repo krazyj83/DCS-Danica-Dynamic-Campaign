@@ -207,6 +207,7 @@ MOCK.advance(3)
 check("one that lands away from any base is not delivered", war.state.nodes[dest].supply + war:farpStock(dest) == supD)
 
 print("Troops: pick up, reinforce")
+DCC.config.ctld.baseTroops.enabled = false   -- the garrison rule (v0.80 pools have their own test below)
 heli.x, heli.z = kp.x + 100, kp.z
 local std = tm:_findTemplate("Standard Group")
 local n0 = #ns.platoons
@@ -281,6 +282,50 @@ local tzz = zm:getLogisticZone(war:nodeName(town))
 check("captured town: its zone now RED", tzz and tzz.coalition == RED)
 war.state.nodes[town].side = "blue"
 B.opsPoll()
+
+print("Troop pools at every base (v0.80)")
+;(function()
+  -- team: the carriers' rule at every base - 10 platoons, one back at a time, full again after 12 h
+  DCC.config.ctld.baseTroops.enabled = true
+  local pool = DCC.config.ctld.baseTroops.pool
+  local garrison = #ns.platoons
+  check("a base's pool starts full (10)", war:baseTroopsLeft("kutaisi") == pool and pool == 10)
+  local hb = MOCK.spawnPlayer(BLUE, "UH-1H", kp.x + 120, kp.z + 20, "PoolHuey", true)
+  local pb = B.players[hb:getName()]
+  check("troops board from the pool", tm:embarkFromTroopZone(hb, tz, std) == true and #pb.troops == 1
+    and war:baseTroopsLeft("kutaisi") == pool - 1)
+  check("...the garrison stays as it was", #ns.platoons == garrison)
+  local pl = war.state.platoons[pb.troops[1]]
+  check("...a new BLUE platoon of the base, carried", pl and pl.side == "blue" and war.state.carried[pb.troops[1]] ~= nil)
+  war.state.baseTroops.kutaisi.n = 0
+  war.state.baseTroops.kutaisi.tick = war.state.tick
+  local hb2 = MOCK.spawnPlayer(BLUE, "UH-1H", kp.x + 140, kp.z - 20, "PoolHuey2", true)
+  check("an empty pool says no, and when the next platoon is ready", tm:embarkFromTroopZone(hb2, tz, std) == false
+    and tostring(MOCK.texts[#MOCK.texts]):find("next is ready in", 1, true) ~= nil, MOCK.texts[#MOCK.texts])
+  local per = DCC.config.ctld.baseTroops.refillHours * 3600 / DCC.config.tickSeconds / pool
+  war.state.tick = war.state.tick + math.ceil(per)
+  check("...one platoon back after 72 min", war:baseTroopsLeft("kutaisi") == 1)
+  war.state.tick = war.state.tick + math.ceil(per * pool)
+  check("...full after 12 h, never more than 10", war:baseTroopsLeft("kutaisi") == pool)
+  -- captured: the new owner starts empty
+  local other
+  for _, id in ipairs(war.T.order) do
+    if id ~= "kutaisi" and war.state.nodes[id].side == "blue" and war.T.nodes[id].kind ~= "carrier" then other = id; break end
+  end
+  check("another base: full pool", war:baseTroopsLeft(other) == pool)
+  war.state.nodes[other].side = "red"
+  check("...captured by RED: its pool starts empty", war:baseTroopsLeft(other) == 0)
+  war.state.nodes[other].side = "blue"
+  war:baseTroopsLeft(other)
+  B.pickupKey = {}
+  B.drawPickupZones()
+  local labels = {}
+  for _, m in pairs(MOCK.marks) do
+    if m.kind == "text" and tostring(m.args[6]):find("^PICKUP Kutaisi") then labels[#labels + 1] = m.args[6] end
+  end
+  check("the map shows the pool: \"PICKUP Kutaisi - troops: 10/10\"", table.concat(labels, "|"):find("PICKUP Kutaisi - troops: 10/10", 1, true) ~= nil,
+    table.concat(labels, "|"))
+end)()
 
 print("Troops from the carriers (v0.78)")
 ;(function()
@@ -411,9 +456,14 @@ local _, fg = unpackAt("M1043 HMMWV Armament", kp.x + 30000, kp.z + 30000)
 check("unpacked in the field: stays a CTLD unit, no platoon", #ns.platoons == np2 and fg and MOCK.groups[fg] ~= nil)
 local bat = war:batteries("blue")
 local nb = #bat
-for _, b in ipairs(bat) do b.status = "up" end
+local supA = ns.supply
 unpackAt("M-109", kp.x + 500, kp.z)
-check("a howitzer unpacked at a base: a new artillery battery there", #bat == nb + 1 and bat[#bat].node == "kutaisi")
+check("v0.80: artillery off - a howitzer unpacked at a base adds no battery, its load becomes supply",
+  #bat == nb and nb == 0 and ns.supply > supA, #bat .. " batteries, " .. supA .. " -> " .. ns.supply)
+DCC.config.ground.artillerySides.blue = true          -- the old rule, for a server that turns artillery back on
+unpackAt("M-109", kp.x + 520, kp.z)
+check("...with artillery on: a new artillery battery there", #bat == nb + 1 and bat[#bat].node == "kutaisi")
+DCC.config.ground.artillerySides.blue = false
 ns.supply = 10
 local sup0 = ns.supply
 unpackAt("M 818", kp.x + 600, kp.z)

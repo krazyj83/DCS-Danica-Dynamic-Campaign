@@ -4,6 +4,9 @@
 --   python tools/run_lua.py tests/test_ext.lua
 -- ============================================================================
 
+-- v0.80: artillery and SCUDs are off by default; this suite tests them, so they are on here
+DCC.config.ground.artillerySides = { blue = true, red = true }
+DCC.config.ext3.scud.enabled = true
 local passed, failed = 0, 0
 local function check(name, cond, detail)
   if cond then passed = passed + 1; print("  ok   " .. name)

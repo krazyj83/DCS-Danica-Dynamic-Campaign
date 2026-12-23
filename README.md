@@ -121,10 +121,11 @@ building, MEDEVAC, prisoners — the moment they spawn, so a rear base always ha
 | **AMPHIB** | Anyone | Your marines' landing helicopters from the Tarawa / Kuznetsov | Within 20 km before they land | Marines attack a coastal town |
 | **RUNWAY** | A2G | Enemy airbase near the front, or a depot | 6000 lb of bombs within 60 m of the runway centre line (v0.54) | Airfield closed 4 h: no airlifts, no fixed-wing spawns; repair costs 30 SU. Shown to both sides as orange **RUNWAY CLOSED - opens in …** on the F10 map, in *Campaign status* and on the web map (v0.75) |
 | **INDUSTRY** | A2G | Enemy factory, power plant or refinery | 2 of its 3 buildings destroyed | That side's production −12 % per site until rebuilt (a day, 80 SU) |
-| **ARTY / FORT / BRIDGE** | A2G (BRIDGE: fixed-wing only, v0.55) | Enemy battery / bunkers / a bridge on a supply road | Destroyed | See [Ground war](#ground-war) |
+| **ARTY / FORT / BRIDGE** | A2G (BRIDGE: fixed-wing only, v0.55) | Enemy battery / bunkers / a bridge on a supply road | Destroyed | See [Ground war](#ground-war). ARTY: **no artillery since v0.80** |
 | **ANTISHIP** | A2G | Enemy carrier group (once found) | Sunk | Its air wing is gone for the rest of the war |
 | **SHIPSTRIKE / SHIPESCORT** | A2G / anyone | A supply ship on a sea lane | Sunk / docks with you near | 40 SU lost / delivered |
-| **SCUD** | A2G | A RED SCUD launcher that just fired | Destroyed before it moves on (~15 min) | No more SCUD impacts from it for 12 h |
+| **SCUD** | A2G | A RED SCUD launcher that just fired | Destroyed before it moves on (~15 min) | No more SCUD impacts from it for 12 h. **Off since v0.80** (`ext3.scud.enabled`) |
+| **OVERWATCH** (v0.80) | Anyone — planes and helicopters | Every own base, those under attack and on the front first. Each base has one fixed **overwatch waypoint**, 4 km from it toward the nearest enemy base, shown as `OW <base>` on your F10 map | On station: planes within 12 km of the waypoint for 20 min, helicopters within 3 km for 15 min (you are told when you are on and off station) | The base is **watched for 2 h**: its defenders fight 15 % better and it has air cover; the map label says `OW <base> - watched` |
 | **POPUP** | A2G | A MANPADS team or mobile SAM someone has seen | Destroyed | One less hidden threat near the front |
 | **SNATCH** | Transport helicopters | Enemy pilot or AI crew on the ground | Land within 150 m, then at a friendly base | Prisoner: your side learns his home base; +15 points |
 | **COIN** | A2G | Partisan cell near a town you hold (Syria, Gulf) | The cell's group is wiped out | Stops sabotage and ambushes around the town |
@@ -221,14 +222,14 @@ one more bought every hour (max 24).
 
 | Feature | What happens | Your mission |
 | --- | --- | --- |
-| **Artillery** | 2 batteries per side (M109 / 2S19) move up behind the main effort and next to bases under attack. A battery next to a battle makes the enemy lose 30 % more; near players it is a real battery shelling the fight. Firing gives it away. | **ARTY** — destroy the battery (rebuilt after 6 h) |
+| **Artillery** — **off since v0.80** for both sides (team: hard to defend against, too much interruption; `ground.artillerySides`). This also ends *Support > Artillery* and artillery crates (their load becomes supply) | 2 batteries per side (M109 / 2S19) move up behind the main effort and next to bases under attack. A battery next to a battle makes the enemy lose 30 % more; near players it is a real battery shelling the fight. Firing gives it away. | **ARTY** — destroy the battery (rebuilt after 6 h) |
 | **Front skirmishes** | Small fights (2 vehicles each side) always run on up to 8 front roads, even far from players, so there is always something for CAS. They follow the front and come back 30 min after being wiped out. | CAS anywhere on the front |
 | **Fortifications** | A base nobody attacks digs in: one level every 6 h (10 supply), up to 3, +10 % defence each. Bunkers appear when you are near. | **FORT** — destroy bunkers before an assault |
 | **Bridges** | Real DCS bridges on the roads are found at mission start. A destroyed bridge (DCS damage, or 2000 lb of bombs on its span, v0.54) closes its road for 6 h: columns on it stop and the AI routes around it. | **BRIDGE** — on enemy supply roads |
 | **Morale** | A base out of supply defends at 70 %, one cut off from every depot at 80 %. Cut off, out of supply and down to 2 platoons, it surrenders. | Encircle and starve |
 | **Artillery duels** | A battery with no battle to support shells the nearest enemy base: it loses supply every tick, and the flashes give the battery away. Players within 15 km see the impacts. | **ARTY** |
 | **Prisoners and wounded** | Captures and surrenders leave prisoners, battles leave wounded, waiting at the base for a helicopter. | **POW**, **MEDEVAC** |
-| **SCUDs (RED)** | 2 launchers in the rear fire at BLUE depots and airbases every ~2.5 h (−15 SU, 35 % chance of a closed runway). The launch reveals them; 15 min later they move on. Rebuilt after 12 h. | **SCUD** hunt |
+| **SCUDs (RED)** — **off since v0.80** (team: hard to defend against, too much interruption; `ext3.scud.enabled`) | 2 launchers in the rear fire at BLUE depots and airbases every ~2.5 h (−15 SU, 35 % chance of a closed runway). The launch reveals them; 15 min later they move on. Rebuilt after 12 h. | **SCUD** hunt |
 | **Pop-up threats** | MANPADS teams and mobile SAMs (Stinger / Avenger, Igla / Strela) appear near the front, up to 3 per side for ~1.5 h, real units whenever enemy aircraft are within 40 km. On the map only once someone has seen one (8 km, line of sight) or it fires. | **POPUP** |
 | **Night illumination** | At night every battle with a player within 25 km is lit by a flare every 5 min (v0.57); more on call (F10 → Support). | — |
 | **Dry land** | Every ground group and static spawned by any script (CTLD's too) is moved out of the water, waypoints included. | — |
@@ -436,7 +437,7 @@ the VEAF team), started and configured by the engine. Every helicopter type CTLD
 | Every own base is a CTLD **pickup and logistic zone** (1.5 km round an airbase, 600 m round a town, and 300 m round the town's own **FARP pads**, v0.56) | Captured base: its zones change sides |
 | **Request a crate** at a base — supply crates also straight from **F10 → Missions → Supply crate (10 SU)** (v0.37) | The base pays **10 SU per crate**; a dry base says no |
 | **Supply crate** unloaded (or para-dropped) within 3 km of an own base | **+10 SU** there (a town's FARP first, until it is full), completes LOGISTICS, builds towards a FARP. The message says where it went — e.g. *Supply crate delivered to Khashuri: FARP full (40/40), +10 SU to the base (85/120)* — and the F10 map and the base's shelves update at once (v0.63). A para-dropped crate counts where it **lands**, and stays on the ground for a minute (v0.74) |
-| **Load troops** at a base | **1 platoon per 10 soldiers** leaves the garrison (never the last one) |
+| **Load troops** at a base | **1 platoon per 10 soldiers** from the base's own **troop pool** (v0.80): 10 platoons, one back every 72 min — empty to full in 12 h, like the carriers. The garrison stays; a captured base starts empty. (`ctld.baseTroops.enabled = false`: the old rule, out of the garrison, never the last one) |
 | **Load troops** on a **carrier** (LHA, CVN; RED's Kuznetsov) (v0.78) | From the ship's own pool of **10 platoons**, refilled one at a time — empty to full in **12 h** ("the next is ready in 40 min"). The pickup zone rides the ship. The troops then count as platoons of the own base nearest the ship, so dropping them works as above |
 | Troops unloaded at an own base | They join that garrison |
 | Troops unloaded at an **enemy** base | **Air assault**: they attack it at once |
@@ -1083,6 +1084,9 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `world.farpSurvey` | buildings 250 m, slope 6 m, rings 1.5–4.5 km | FARP site survey at mission start and `FARP <town>` markers; output `farp_sites_<Map>.json` (v0.74) |
 | `ctld.dropKeepSec` / `dropWatchSec` | 60 s / 180 s | A parachuted crate stays on the ground this long after delivery / is watched this long for its touchdown (v0.74) |
 | `world.farpHelos` / `farpWeapons` / `farpFuel` | 10, 50, 1000 | Per FARP pad: helicopters of each own type, each weapon on the shelf, fuel in tons (fuel is baked into the mission) (v0.44). The AH-64D's **FCR** radar is on the FARP shelves too (v0.78; `world.farpWeaponMatch`) |
+| `ctld.baseTroops` | pool 10, refill 12 h | Troop pool at every own base for helicopters / the Hercules (v0.80) |
+| `ground.artillerySides` / `ext3.scud.enabled` | off / off | AI artillery per side, RED SCUDs (v0.80: both off) |
+| `missions.overwatch` | 4 km; planes 12 km 20 min, helicopters 3 km 15 min; 2 h, +15 % | OVERWATCH waypoint, time on station, effect (v0.80) |
 | `ctld.shipTroops` | pool 10, refill 12 h, carriers | Troop platoons on each carrier for helicopters / the Hercules, refilled one at a time (v0.78) |
 | `ctld.showPickupZones` | true | Pickup zones on the F10 map while the side has a troop-lift pilot up (v0.78) |
 | `world.farpWeaponMatch` | Hellfire, APKWS, Hydra, Stinger, door guns, Russian / French helicopter weapons | Parts of DCS weapon names a FARP stocks; everything else only at airbases (v0.45) |

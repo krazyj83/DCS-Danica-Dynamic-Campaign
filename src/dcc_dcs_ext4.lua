@@ -385,12 +385,17 @@ if B.buildSupportMenu then
     if p.supportMenu then ok(missionCommands.removeItemForGroup, p.gid, p.supportMenu) end
     local root = missionCommands.addSubMenuForGroup(p.gid, "Support")
     p.supportMenu = root
-    missionCommands.addCommandForGroup(p.gid, "Artillery on the nearest enemy in sight", root,
-      function(uname) B.groundFire(uname, "enemy") end, p.unit)
-    missionCommands.addCommandForGroup(p.gid, "Artillery on my objective", root,
-      function(uname) B.groundFire(uname, "objective") end, p.unit)
+    local arty = B.war:artilleryAllowed(p.side)         -- v0.80: no artillery items while artillery is off
+    if arty then
+      missionCommands.addCommandForGroup(p.gid, "Artillery on the nearest enemy in sight", root,
+        function(uname) B.groundFire(uname, "enemy") end, p.unit)
+      missionCommands.addCommandForGroup(p.gid, "Artillery on my objective", root,
+        function(uname) B.groundFire(uname, "objective") end, p.unit)
+    end
     missionCommands.addCommandForGroup(p.gid, "Smoke screen ahead", root, B.groundSmoke, p.unit)
-    if B.callArtillery then missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit) end
+    if B.callArtillery and arty then
+      missionCommands.addCommandForGroup(p.gid, "Artillery on my map mark", root, B.callArtillery, p.unit)
+    end
     if B.callCas then missionCommands.addCommandForGroup(p.gid, "CAS pair on my map mark", root, B.callCas, p.unit) end
     if B.callIllumination then
       missionCommands.addCommandForGroup(p.gid, "Illumination on my map mark", root, B.callIllumination, p.unit)

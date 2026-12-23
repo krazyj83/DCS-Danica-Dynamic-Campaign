@@ -107,6 +107,9 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-710](#p-710) | FCR på FARP'erne (v0.78) |
 | [P-711](#p-711) | Tropper fra LHA og CVN (v0.78) |
 | [P-712](#p-712) | Pickup-zoner på kortet (v0.78) |
+| [P-215](#p-215) | OVERWATCH (v0.80) |
+| [P-314](#p-314) | Ingen SCUDs / AI-artilleri (v0.80) |
+| [P-713](#p-713) | Troppepulje ved alle baser (v0.80) |
 
 ---
 
@@ -763,6 +766,20 @@ Feedback: v0.76, 6. dec: ønske: sværhedsgrad på missionerne for de nye pilote
 Feedback: v0.76, 6. dec: ønske: basestatus på kneeboardet. Kneeboardet er bagt ind i .miz og kan ikke ændres, mens
 missionen kører, så status kommer ved spawn og i *Campaign status* i stedet.
 
+### P-215
+**OVERWATCH for fly og helikoptere**
+`Status: IKKE TESTET` · Spillere: 1-2 (et fly og en helikopter) · Kort: alle · Siden v0.80 · Offline: test_war, test_ext4
+
+1. Åbn F10-kortet: står der "OW <base>" ved hver egen base (4 km ud mod fjenden)?
+2. *Mission board → OVERWATCH*: baser under angreb og ved fronten står først. Tag én i et fly og én i en helikopter.
+3. Flyv til waypointet. Fly: bliv inden for 12 km i 20 min. Helikopter: inden for 3 km i 15 min. Flyv kort væk igen.
+
+**Forvent:** "OVERWATCH: on station over <base> - stay … for N min" ved ankomst, "off station" når du flyver væk.
+Efter tiden: "OVERWATCH complete - <base> is watched for 2 h". Kortet viser "OW <base> - watched" i 2 timer.
+Briefingens koordinater er waypointet.
+
+Feedback: v0.79, 23. dec: ønske: en overwatch-mission for både fly og helikoptere med faste waypoints ved hver base.
+
 ## P-300 · Jordkrigen
 
 ### P-301
@@ -800,13 +817,13 @@ Feedback:
 
 ### P-304
 **Artilleri**
-`Status: IKKE TESTET` · Spillere: 1 · Kort: alle · Siden v0.7 · Offline: test_dcs_airground
+`Status: SPRUNGET OVER` · Spillere: 1 · Kort: alle · Siden v0.7 · Offline: test_dcs_airground
 
 1. Flyv nær et slag, hvor et batteri er i nærheden.
 
 **Forvent:** Batteriet skyder, og granaterne slår ned ved basen.
 
-Feedback:
+Feedback: v0.80.0: AI-artilleri er slået fra (holdet: svært at forsvare sig mod, for mange afbrydelser) – se P-314.
 
 ### P-305
 **Frontsammenstød**
@@ -912,6 +929,19 @@ Feedback: v0.75, 6. dec: RED-konvojerne spawner og kører alt for hurtigt.
 ca. 1,5 km i stedet for 4 km). AAA og SAM skyder som før. Færre helikoptertab til panser i loss-loggen.
 
 Feedback: v0.76, 6. dec: helikoptertabene skyldes mest kampvogne og BMP'er.
+
+### P-314
+**Ingen SCUDs og intet AI-artilleri**
+`Status: IKKE TESTET` · Spillere: 0-1 · Kort: alle · Siden v0.80 · Offline: test_war
+
+1. Kør en aften som normalt, også i en gammel krig (save fra før v0.80).
+2. Hold øje med beskeder, F10-kortet og *Mission board*.
+
+**Forvent:** Ingen "SCUD impact"- eller "is shelling"-beskeder, ingen nedslag ved baserne, ingen ARTY- eller
+SCUD-missioner, ingen artilleri- eller SCUD-markeringer på kortet (også fjernet fra den gamle krig). En
+artillerikasse (CTLD) ved en egen base giver forsyning i stedet for et batteri.
+
+Feedback: v0.79, 23. dec: holdet: SCUDs og artilleriangreb er svære at forsvare sig mod og afbryder for meget.
 
 ## P-400 · Luftforsvar og luftkrig
 
@@ -1386,6 +1416,20 @@ mindst én transportpilot er i luften; ingen transportpilot = ingen zoner.
 
 Feedback: v0.77, 9. dec: ønske: pickup-zoner fremhævet på kortet, når man henter tropper.
 
+### P-713
+**Troppepulje ved alle baser**
+`Status: IKKE TESTET` · Spillere: 1-2 (transporthelikopter) · Kort: alle · Siden v0.80 · Offline: test_ctld
+
+1. Spawn en transporthelikopter ved en egen base. Se pickup-mærket på F10-kortet: "troops: 10/10".
+2. Load troops et par gange, og se tallet falde. Tjek at basens garnison (`platoons | SU`) ikke falder.
+3. Tøm puljen, og prøv igen. Vent 72 minutter.
+
+**Forvent:** "N platoon(s) of troops aboard from <base> (M left there)". Tom pulje: "… has 0 platoon(s) of troops
+ready … The next is ready in X min." Én deling tilbage efter 72 min, fuld efter 12 timer. En nyerobret base starter
+tom.
+
+Feedback: v0.79, 23. dec: ønske: genopfyldningsreglen for tropper (som på hangarskibene) skal gælde alle baser.
+
 ## P-800 · Søkrig og hangarskibe
 
 ### P-801
@@ -1533,14 +1577,15 @@ Feedback:
 
 ### P-1005
 **Ildstøtte og røgtæppe for jordspillere**
-`Status: IKKE TESTET` · Spillere: 1 med CA · Kort: alle · Siden v0.30 · Offline: test_ext4
+`Status: RETEST` · Spillere: 1 med CA · Kort: alle · Siden v0.30 · Offline: test_ext4
 
 1. I et køretøj: *Support → Artillery on the nearest enemy in sight* og *Smoke screen ahead*.
 
 **Forvent:** Artilleri på målet (ikke inden for 300 m af dig). Røgtæppe 400 m bredt 500 m foran efter ca. 20 s,
 i 3 minutter.
 
-Feedback:
+Feedback: v0.80.0: artilleri er slået fra, så *Artillery*-punkterne svarer, at der ikke er noget batteri. Test kun
+røgtæppet.
 
 ### P-1006
 **Vind i missionen**

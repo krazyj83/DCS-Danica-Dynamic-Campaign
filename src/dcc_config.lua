@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.79.0",
+  version         = "0.80.0",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -113,7 +113,8 @@ DCC.config = {
                 FARPSUP = 2, INTERCEPT = 3, HVAESCORT = 2, PKGESCORT = 2, MEDEVAC = 2, POW = 2,
                 AMPHIB = 1, SHIPSTRIKE = 2, SHIPESCORT = 2, SCUD = 2, POPUP = 3, TANKER = 1, ARTY = 2, FORT = 2, BRIDGE = 2,
                 RUNWAY = 1, SNATCH = 2, INDUSTRY = 1, COIN = 2,
-                ASSAULT = 4, HOLD = 4, GCONVOY = 3, MINESWEEP = 2, MINELAYER = 2, AIRASSAULT = 2 },   -- ground missions (CA players), mine sweeping
+                ASSAULT = 4, HOLD = 4, GCONVOY = 3, MINESWEEP = 2, MINELAYER = 2, AIRASSAULT = 2,
+                OVERWATCH = 8 },   -- v0.80: overwatch - bases under attack and on the front first   -- ground missions (CA players), mine sweeping
     heloRangeKm     = 110,    -- helicopters only see missions within ~60 nm of their spawn
     slowRangeKm     = 222,    -- slow movers (slowTypes) within ~120 nm
     slowTypes       = { "A-10A", "A-10C", "A-10C_2", "Su-25", "Su-25T", "L-39ZA", "C-101CC", "MB-339A",
@@ -127,6 +128,12 @@ DCC.config = {
     -- v0.77 (new pilots lost a lot): [E]/[M]/[H] on the board and the known threats in the briefing - from what the
     -- side knows (contacts), not the truth. HARD: a known SAM site within samKm; MEDIUM: over enemy ground, or
     -- known vehicles / MANPADS / artillery within groundKm; EASY: neither.
+    -- v0.80 (team: overwatch for planes and helicopters, a designated waypoint at each base): every own base has one
+    -- overwatch waypoint ("OW <base>" on the F10 map), stationKm from it toward the nearest enemy base. Stay within
+    -- planeKm (planes) / heloKm (helicopters) of it for planeMinutes / heloMinutes: the base is watched for
+    -- watchTicks (2 h) - its defenders fight defenceBonus better and it has air cover.
+    overwatch       = { enabled = true, stationKm = 4, planeKm = 12, heloKm = 3, planeMinutes = 20, heloMinutes = 15,
+                        watchTicks = 24, defenceBonus = 0.15, showWaypoints = true },
     difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3 },
     reconRadiusKm   = 8,      -- recon: overfly within this distance...
     reconMaxAglM    = 4500,   -- ...below this height
@@ -307,6 +314,10 @@ DCC.config = {
                                --   range (DCS option AC_ENGAGEMENT_RANGE_RESTRICTION; AAA and SAMs keep 100 %) -
                                --   helicopters were lost mostly to armour. 100 = off
     batteries      = 2,      -- artillery batteries per side
+    artillerySides = { blue = false, red = false },  -- v0.80 (team: artillery attacks are hard to defend against and
+                             --   interrupt too much): no AI artillery for these sides - no batteries, no shelling of
+                             --   bases, no battle support, no ARTY missions; batteries in a running save are removed.
+                             --   This also ends Support > Artillery and artillery crates for that side.
     artyFactor     = 1.3,    -- a supporting battery makes the enemy lose 30 % more per round
     batteryRebuildTicks = 72, batteryRebuildCost = 30,
     fortMax = 3, fortTicks = 72, fortCost = 10, fortBonus = 0.1,  -- dig in: +10 % per level every 6 h
@@ -448,6 +459,10 @@ DCC.config = {
     -- the Hercules, refilled one at a time - from empty to full in refillHours. The ship's own CTLD pickup zone rides
     -- it (radius zoneM); the troops are new platoons of the own base nearest the ship.
     showPickupZones  = true,   -- v0.78: draw pickup zones on the F10 map while the side has a troop-lift pilot up
+    -- v0.80 (team: the same replenish rule at every base): troops at a base come from its own pool, not the
+    -- garrison - pool platoons, one back at a time, empty to full in refillHours; a captured base starts empty.
+    -- enabled = false: the old rule (platoons out of the garrison, never the last one).
+    baseTroops       = { enabled = true, pool = 10, refillHours = 12 },
     shipTroops       = { enabled = true, pool = 10, refillHours = 12, kinds = { carrier = true }, zoneM = 200 },
     enabled          = true,   -- use CTLD when the mission loads it (else our own Cargo menu)
     crateSU          = 10,     -- every crate requested at a base costs that base this much supply
@@ -528,7 +543,9 @@ DCC.config = {
     carrier = { tankerTacan = 76, tankerCall = "SHL", respawnMin = 30, lifeMin = 120, retaskKm = 15,
                 capAltM = 6000, tankerAltM = 1800 },
     -- 4. SCUDs (RED)
-    scud = { side = "red", launchers = 2, everyTicks = 30, rangeKm = 300, damageSU = 15, runwayChance = 0.35,
+    scud = { enabled = false,    -- v0.80 (team: hard to defend against, too much interruption): no SCUDs; launchers
+                                 --   in a running save are removed
+             side = "red", launchers = 2, everyTicks = 30, rangeKm = 300, damageSU = 15, runwayChance = 0.35,
              depth = { 2, 4 }, scootTicks = 3, rebuildTicks = 144, rebuildSU = 60, impactKm = 30 },
     -- 7. pop-up threats near the front
     popup = { chance = 0.05, max = 3, lifeTicks = 18, manpadsShare = 0.6, spawnKm = 40, despawnKm = 60,

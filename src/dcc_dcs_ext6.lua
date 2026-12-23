@@ -271,3 +271,91 @@ coalition.addGroup = function(country, category, data)
   end
   return g
 end
+
+-- ===========================================================================
+-- 5. OVERWATCH (v0.80): one designated waypoint per base, for planes and helicopters (model: dcc_ext4.lua)
+-- ===========================================================================
+local function OWC() return DCC.config.missions.overwatch or {} end
+
+-- The base's overwatch waypoint: stationKm from it toward the nearest enemy base (the base itself if none).
+function B.overwatchPoint(id)
+  local war, p = B.war, B.nodePos[id]
+  if not p then return nil end
+  local side, best, bestD = war.state.nodes[id].side, nil, nil
+  for _, nid in ipairs(war.T.order) do
+    local q = B.nodePos[nid]
+    if q and nid ~= id and war.state.nodes[nid].side == U.otherSide(side) then
+      local d = dist2D(p, q)
+      if not bestD or d < bestD then best, bestD = q, d end
+    end
+  end
+  if not best or bestD < 1 then return { x = p.x, y = p.y or 0, z = p.z } end
+  local k = math.min((OWC().stationKm or 4) * 1000, bestD / 2) / bestD
+  return { x = p.x + (best.x - p.x) * k, y = p.y or 0, z = p.z + (best.z - p.z) * k }
+end
+
+local baseMissionPosOW = B.missionPos
+function B.missionPos(m)
+  if m and m.type == "OVERWATCH" then return B.overwatchPoint(m.target) end
+  return baseMissionPosOW(m)
+end
+
+if B.EFFECT then
+  B.EFFECT.OVERWATCH = "Fly to the base's overwatch waypoint (OW on the F10 map) and stay on station: planes within "
+    .. "12 km for 20 min, helicopters within 3 km for 15 min. Engage what comes. The base is then watched for 2 h: "
+    .. "its defenders fight 15 % better and it has air cover."
+end
+
+local baseDetectOW = B.detect
+function B.detect()
+  baseDetectOW()
+  local war, c = B.war, OWC()
+  for uname, p in pairs(B.players) do
+    local m = p.mission and war.state.missions[p.mission]
+    local u = ok(Unit.getByName, uname)
+    if m and m.type == "OVERWATCH" and m.status == "open" and alive(u) then
+      if p.owFor ~= m.id then p.owFor, p.owSeconds, p.owOn = m.id, 0, false end
+      local wp = B.missionPos(m)
+      local km = p.heli and (c.heloKm or 3) or (c.planeKm or 12)
+      local need = (p.heli and (c.heloMinutes or 15) or (c.planeMinutes or 20)) * 60
+      if wp and dist2D(u:getPoint(), wp) <= km * 1000 then
+        if not p.owOn then
+          p.owOn = true
+          pcall(trigger.action.outTextForGroup, p.gid, string.format(
+            "OVERWATCH: on station over %s - stay within %d km of the waypoint for %d min.", war:nodeName(m.target),
+            km, math.ceil((need - p.owSeconds) / 60)), 15)
+        end
+        p.owSeconds = p.owSeconds + 10
+        if p.owSeconds >= need then
+          war:completeMission(m.id, true)
+          pcall(trigger.action.outTextForGroup, p.gid, string.format(
+            "OVERWATCH complete - %s is watched for 2 h: its defenders fight %d %% better.", war:nodeName(m.target),
+            math.floor((c.defenceBonus or 0.15) * 100 + 0.5)), 15)
+        end
+      elseif p.owOn then
+        p.owOn = false
+        pcall(trigger.action.outTextForGroup, p.gid, string.format("OVERWATCH: off station - back within %d km.", km), 10)
+      end
+    end
+  end
+end
+
+-- "OW <base>" at every own base's overwatch waypoint, for the owner (a watched base: "OW <base> - watched").
+local baseDrawOpsOW = B.drawOps
+function B.drawOps(newMark, toVec3)
+  baseDrawOpsOW(newMark, toVec3)
+  local war, c = B.war, OWC()
+  if c.enabled == false or c.showWaypoints == false then return end
+  local col = { 0.75, 0.95, 0.75, 1.0 }
+  for _, id in ipairs(war.T.order) do
+    local ns = war.state.nodes[id]
+    if (ns.side == "blue" or ns.side == "red") and war.T.nodes[id].kind ~= "carrier" then
+      local wp = B.overwatchPoint(id)
+      if wp then
+        local watched = war:hasOverwatch(ns.side, id)
+        trigger.action.textToAll(B.COAL[ns.side], newMark(), wp, col, { 0, 0, 0, 0.35 }, 10, true,
+          "OW " .. war:nodeName(id) .. (watched and " - watched" or ""))
+      end
+    end
+  end
+end
