@@ -220,6 +220,16 @@ function B.reconcileFarps()
         local n = (want and not war:farpDry(id)) and WC().farpHelos or 0   -- a dry FARP spawns nothing
         for _, pad in ipairs(B.farpPadNames(id, side)) do
           local pab = ok(Airbase.getByName, pad)
+          -- v0.81: a pad belongs to its side for good. DCS's own base capture flipped the pads back and forth
+          -- whenever troops of both sides stood near a FARP (99 times in one evening at Quneitra and Irbid)
+          if pab then
+            B.padNoCapture = B.padNoCapture or {}
+            if not B.padNoCapture[pad] then
+              pcall(function() pab:autoCapture(false) end)
+              B.padNoCapture[pad] = true
+            end
+            pcall(function() if pab:getCoalition() ~= B.COAL[side] then pab:setCoalition(B.COAL[side]) end end)
+          end
           local pwh = pab and ok(pab.getWarehouse, pab)
           if pwh then
             for _, t in ipairs(B.catalog.aircraft[side].helicopters or {}) do pcall(pwh.setItem, pwh, t, n) end

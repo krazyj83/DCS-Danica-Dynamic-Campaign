@@ -1,4 +1,4 @@
--- Danica Dynamic Campaign bundle 0.80.0 (generated - edit the sources, not this file)
+-- Danica Dynamic Campaign bundle 0.81.1 (generated - edit the sources, not this file)
 
 -- >>> src/dcc_config.lua
 do
@@ -12,7 +12,7 @@ do
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.80.0",
+  version         = "0.81.1",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -138,7 +138,8 @@ DCC.config = {
     -- watchTicks (2 h) - its defenders fight defenceBonus better and it has air cover.
     overwatch       = { enabled = true, stationKm = 4, planeKm = 12, heloKm = 3, planeMinutes = 20, heloMinutes = 15,
                         watchTicks = 24, defenceBonus = 0.15, showWaypoints = true },
-    difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3 },
+    difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3,
+                        cacheS = 60 },   -- v0.81: a mission's [E]/[M]/[H] tag is reused this long (and until the next war tick)
     reconRadiusKm   = 8,      -- recon: overfly within this distance...
     reconMaxAglM    = 4500,   -- ...below this height
     escortRadiusKm  = 15,     -- escort: stay this close to the transport...
@@ -149,6 +150,12 @@ DCC.config = {
   pilotsFile = "pilots.json", -- persistent pilot records (kept across maps)
 
   -- Intel and fog of war (phase 4)
+  -- v0.81: server load (29 Dec Syria lag)
+  perf = {
+    stableMarks   = true,  -- F10 marks that would be drawn again unchanged stay on the map (false: redraw all)
+    logEveryTicks = 1,     -- a "DCC perf" line in dcs.log every N war ticks (0: off)
+  },
+
   intel = {
     enabled        = true,   -- missions and map use only what each side has detected
     staleTicks     = 6,      -- contacts older than 30 min are drawn faded and cannot be tasked
@@ -241,6 +248,9 @@ DCC.config = {
       sideMarginM = 300,             -- BLUE's spots east of the town, RED's west, at least this far off the middle
       kmPenalty = 2,                 -- score per km from the town (closer is better)
       markMaxKm = 6,                 -- a marker counts within this distance of the town
+      wideRingsKm = { 1.5, 2.5, 3.5, 4.5, 6, 8 },   -- v0.81.1: no spot on its own side - all round the town, this far
+      minApartKm = 1.2,              -- v0.81.1: ...but at least this far from the other side's pads
+      relaxBuildings = 5, relaxSlopeM = 9,   -- v0.81.1: last resort, a nearly clear spot (better than a town centre)
     },
     antishipChance = 0.4,     -- chance per hour of an AI strike on a known enemy ship
     -- v0.56: the missions' winds (make_mission.py; DCS cannot change wind while a mission runs). Prevailing
@@ -427,7 +437,10 @@ DCC.config = {
                   sabotageSU = 1, sweepPerPlatoon = 0.004, ambush = 0.25 },
     scaling = { perPlayer = 0.05, max = 0.15, airPerPlayer = 0.25, airMax = 2 },
     ranks = { arty = "Captain", cas = "Major", farp = nil, picture = "Colonel" },  -- farp: rank for FARP spawns; nil = anyone (v0.46, was "Lieutenant Colonel")
-    wrecks = { max = 100, days = 3, scenery = true },   -- v0.57: newest 100 per map (was 300)
+    wrecks = { max = 100, days = 3, scenery = true,     -- v0.57: newest 100 per map (was 300)
+               sceneryMax = 40,        -- v0.81: at most this many ruined-building spots (one blast each at start)
+               sceneryMergeM = 150,    -- v0.81: a building that falls within this of a saved spot is not saved again
+               restoreQuietS = 60 },   -- v0.81: buildings the start-up blasts knock down are not saved
   },
 
   -- CTLD (VEAF CTLD v2, built into the missions): helicopter logistics
@@ -601,7 +614,7 @@ DCC.config = {
     repair = { weight = 1000.01, charge = 2, km = 3 },    -- charge x crateSU = 20 SU
     -- 16. Performance guard: fewer live units when DCS carries many ground units
     perf = { everySec = 60, restore = 0.85, minRadiusKm = 20,
-             levels = { { units = 550, scale = 0.7 }, { units = 800, scale = 0.45 } } },   -- v0.57: was 700 / 1000
+             levels = { { units = 300, scale = 0.7 }, { units = 450, scale = 0.45 } } },   -- v0.81.1: was 550 / 800 (v0.57: 700 / 1000)
   },
 
   -- v0.49: air assault missions (dcc_ext5.lua) and their AI gunship escort (dcc_dcs_ext5.lua)
@@ -5616,6 +5629,27 @@ function War:wrecksTick()
   local maxAge = X(self).wrecks.days * 86400 / self.cfg.tickSeconds
   for _, w in ipairs(list) do if self.state.tick - w.tick <= maxAge then keep[#keep + 1] = w end end
   self.state.wrecks = keep
+  self:pruneSceneryWrecks()
+end
+
+-- v0.81: ruined buildings are one blast each at start. Saves from v0.80 and older hold up to 100 of them
+-- side by side (the start-up blasts were saved again): keep the newest spot per sceneryMergeM, at most sceneryMax.
+function War:pruneSceneryWrecks()
+  local cfg = X(self).wrecks
+  local r, max = (cfg.sceneryMergeM or 150) ^ 2, cfg.sceneryMax or 40
+  local list, kept, out = self.state.wrecks, {}, {}
+  for i = #list, 1, -1 do                       -- newest first
+    local w, drop = list[i], false
+    if w.scenery then
+      if #kept >= max then drop = true end
+      for _, k in ipairs(kept) do
+        if not drop and (k.x - w.x) ^ 2 + (k.z - w.z) ^ 2 < r then drop = true end
+      end
+      if not drop then kept[#kept + 1] = w end
+    end
+    if not drop then table.insert(out, 1, w) end
+  end
+  self.state.wrecks = out
 end
 
 -- ===========================================================================
@@ -11046,6 +11080,16 @@ function B.reconcileFarps()
         local n = (want and not war:farpDry(id)) and WC().farpHelos or 0   -- a dry FARP spawns nothing
         for _, pad in ipairs(B.farpPadNames(id, side)) do
           local pab = ok(Airbase.getByName, pad)
+          -- v0.81: a pad belongs to its side for good. DCS's own base capture flipped the pads back and forth
+          -- whenever troops of both sides stood near a FARP (99 times in one evening at Quneitra and Irbid)
+          if pab then
+            B.padNoCapture = B.padNoCapture or {}
+            if not B.padNoCapture[pad] then
+              pcall(function() pab:autoCapture(false) end)
+              B.padNoCapture[pad] = true
+            end
+            pcall(function() if pab:getCoalition() ~= B.COAL[side] then pab:setCoalition(B.COAL[side]) end end)
+          end
           local pwh = pab and ok(pab.getWarehouse, pab)
           if pwh then
             for _, t in ipairs(B.catalog.aircraft[side].helicopters or {}) do pcall(pwh.setItem, pwh, t, n) end
@@ -14547,6 +14591,16 @@ function B.recordWreck(o)
     local hdg = p and p.x and math.atan2(p.x.z, p.x.x) or 0
     war:addWreck({ type = ok(o.getTypeName, o), cat = wc, x = pos.x, z = pos.z, hdg = hdg, coal = ok(o.getCoalition, o) })
   elseif cat == (Object.Category.SCENERY or 5) and XC().wrecks.scenery then
+    -- v0.81: the restore explosions at start knock down more buildings; recording those made the ruins
+    -- spread a little further every restart and pushed the vehicle wrecks out of the list
+    if B.ext.restoringUntil and timer.getTime() < B.ext.restoringUntil then return end
+    local r = (XC().wrecks.sceneryMergeM or 150) ^ 2
+    for _, w in ipairs(war.state.wrecks or {}) do
+      if w.scenery and (w.x - pos.x) ^ 2 + (w.z - pos.z) ^ 2 < r then return end   -- one blast covers it
+    end
+    local n = 0
+    for _, w in ipairs(war.state.wrecks or {}) do if w.scenery then n = n + 1 end end
+    if n >= (XC().wrecks.sceneryMax or 40) then return end
     war:addWreck({ scenery = true, x = pos.x, z = pos.z })
   end
 end
@@ -14554,6 +14608,7 @@ end
 -- at start: put them back
 function B.restoreWrecks()
   local war = B.war
+  B.ext.restoringUntil = timer.getTime() + (XC().wrecks.restoreQuietS or 60)
   for _, w in ipairs(war.state.wrecks or {}) do
     if w.scenery then
       ok(trigger.action.explosion, { x = w.x, y = land.getHeight({ x = w.x, y = w.z }), z = w.z }, 120)
@@ -19230,6 +19285,8 @@ do
 --     the repository and rebuild the .miz: make_mission.py puts the pads there (a marked spot before the
 --     survey's, the survey's before the old blind one).
 -- The pads cannot move while a mission runs (they are airbases baked into the .miz).
+-- v0.81.1: when that side of the town has no clear spot, the survey looks all round it out to 8 km (RED's side of
+-- a coastal town is the sea), and last for a nearly clear one (relaxBuildings, relaxSlopeM).
 -- ============================================================================
 
 local B, U = DCC.dcs, DCC.util
@@ -19297,21 +19354,42 @@ function B.surveyFarpSite(id, side)
   local rec = { now = B.farpSiteScore(now.x, now.z) }
   rec.now.lat, rec.now.lon = ll(now)
   local sign = (side == "blue") and 1 or -1           -- BLUE's pads east of the town (+z), RED's west
+  -- v0.81.1: the other side's pads (its spot if surveyed already) - the two FARPs stay apart
+  local other = side == "blue" and "red" or "blue"
+  local orec = B.farpSites[id] and B.farpSites[id][other]
+  local op = (orec and orec.best) or B.farpPadCentre(id, other)
+  local apart = (c.minApartKm or 1.2) * 1000
+  -- pass 1: own side of the town, no buildings, flat (as v0.74)
+  -- pass 2 (v0.81.1): all round the town and further out - RED's side of a coastal town is the sea
+  -- pass 3 (v0.81.1): the best nearly clear spot (a few buildings, a little slope) - better than a town centre
+  local passes = {
+    { rings = c.ringsKm or { 1.5, 2.5, 3.5, 4.5 }, anySide = false },
+    { rings = c.wideRingsKm or { 1.5, 2.5, 3.5, 4.5, 6, 8 }, anySide = true },
+    { rings = c.wideRingsKm or { 1.5, 2.5, 3.5, 4.5, 6, 8 }, anySide = true, relaxed = true },
+  }
   local best
-  for _, km in ipairs(c.ringsKm or { 1.5, 2.5, 3.5, 4.5 }) do
-    local n = c.bearings or 16
-    for k = 0, n - 1 do
-      local a = k * 2 * math.pi / n
-      local dx, dz = math.cos(a) * km * 1000, math.sin(a) * km * 1000
-      if dz * sign >= (c.sideMarginM or 300) then
-        local s = B.farpSiteScore(town.x + dx, town.z + dz)
-        s.score = s.score + km * (c.kmPenalty or 2)
-        if s.ok and (not best or s.score < best.score) then
-          best = s
-          best.x, best.z, best.km = town.x + dx, town.z + dz, km
+  for pass, ps in ipairs(passes) do
+    for _, km in ipairs(ps.rings) do
+      local n = c.bearings or 16
+      for k = 0, n - 1 do
+        local a = k * 2 * math.pi / n
+        local dx, dz = math.cos(a) * km * 1000, math.sin(a) * km * 1000
+        local x, z = town.x + dx, town.z + dz
+        local sideOk = ps.anySide or dz * sign >= (c.sideMarginM or 300)
+        local farOk = not op or not ps.anySide or (x - op.x) ^ 2 + (z - op.z) ^ 2 >= apart ^ 2
+        if sideOk and farOk then
+          local s = B.farpSiteScore(x, z)
+          s.score = s.score + km * (c.kmPenalty or 2)
+          local usable = s.ok or (ps.relaxed and s.wet == 0 and s.road <= (c.maxRoadPoints or 1)
+            and s.buildings <= (c.relaxBuildings or 5) and s.slope <= (c.relaxSlopeM or 9))
+          if usable and (not best or s.score < best.score) then
+            best = s
+            best.x, best.z, best.km, best.pass = x, z, km, pass
+          end
         end
       end
     end
+    if best then break end
   end
   if best then best.lat, best.lon = ll(best) end
   rec.best = best
@@ -19320,8 +19398,10 @@ function B.surveyFarpSite(id, side)
   local cur = rec.now
   U.log("FARP site %s %s: now %d building(s) within %d m, %.0f m slope%s%s -> %s", id, side, cur.buildings,
     c.buildingM or 250, cur.slope, cur.wet > 0 and ", water" or "", cur.road > (c.maxRoadPoints or 1) and ", road" or "",
-    cur.ok and "fine where it is" or (best and string.format("suggest %.5f, %.5f (%d buildings, %.0f m slope, %.1f km out)",
-      best.lat, best.lon, best.buildings, best.slope, best.km) or "no clear spot found nearby - mark one on the F10 map"))
+    cur.ok and "fine where it is" or (best and string.format("suggest %.5f, %.5f (%d buildings, %.0f m slope, %.1f km out%s)",
+      best.lat, best.lon, best.buildings, best.slope, best.km,
+      best.pass == 2 and ", other side of the town" or (best.pass == 3 and ", nearly clear" or ""))
+      or "no clear spot found within 8 km - mark one on the F10 map"))
   return rec
 end
 
@@ -19453,6 +19533,8 @@ do
 --      15 Nov: wSimCalendar / "ai abort mission"); the player who damaged it gets the kill.
 --   4. Tanks and IFVs hold their guns against aircraft until they are closer (ground.armourVsAirPct): helicopters
 --      were lost mostly to armour.
+--   v0.81 (lag on Syria, 29 Dec): stable F10 marks (unchanged marks are not sent again), cached difficulty tags,
+--      a "DCC perf" line in dcs.log every war tick.
 -- ============================================================================
 
 local B, U = DCC.dcs, DCC.util
@@ -19520,11 +19602,18 @@ function B.missionDifficulty(side, m)
 end
 
 -- " [E]" etc. for the mission board menus.
+-- v0.81: kept for cacheS seconds per side and mission. The menus of every player are rebuilt on every war
+-- tick, take, join and crew rescue, and each line used to scan all known contacts again.
+B.diffCache = {}
 function B.diffTag(p, m)
-  if MC().enabled == false or not p then return "" end
+  if MC().enabled == false or not p or not m then return "" end
+  local now, key = timer.getTime(), p.side .. ":" .. tostring(m.id)
+  local c = B.diffCache[key]
+  if c and now - c.t < (MC().cacheS or 60) then return c.tag end
   local s, d = pcall(B.missionDifficulty, p.side, m)
-  if not s or not d then return "" end
-  return " [" .. d:sub(1, 1) .. "]"
+  local tag = (s and d) and (" [" .. d:sub(1, 1) .. "]") or ""
+  B.diffCache[key] = { t = now, tag = tag }
+  return tag
 end
 
 local baseBrief = B.brief
@@ -19800,6 +19889,151 @@ function B.drawOps(newMark, toVec3)
           "OW " .. war:nodeName(id) .. (watched and " - watched" or ""))
       end
     end
+  end
+end
+
+-- ===========================================================================
+-- v0.81: lag (29 Dec, Syria: the server fell from 58 to 8-15 fps over 2 h, with 0.5-3 s stalls)
+-- ===========================================================================
+local function PC() return DCC.config.perf or {} end
+
+-- 1. Stable F10 marks. The war layer (every 5 min, ~300 marks) and the intel layer (every 60 s, two marks per
+--    known contact) were removed and drawn again in full each time: every mark is a message to every client, and
+--    the intel layer grows with what the sides know. Now a mark that would be drawn again exactly the same stays
+--    on the map; only new, changed and gone marks are sent.
+local ID_ARG = { textToAll = 2, circleToAll = 2, lineToAll = 2, arrowToAll = 2, rectToAll = 2, quadToAll = 2,
+                 markupToAll = 3 }
+
+local function sig(v, out)
+  local t = type(v)
+  if t == "number" then out[#out + 1] = string.format("%.1f", v)
+  elseif t == "table" then
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    out[#out + 1] = "{"
+    for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "="; sig(v[k], out) end
+    out[#out + 1] = "}"
+  else out[#out + 1] = tostring(v) end
+  out[#out + 1] = ","
+end
+
+B.stable = B.stable or {}
+B.perfStats = B.perfStats or { sent = 0, kept = 0, removed = 0 }
+
+-- drawFn draws into B[listName] (it clears and refills that list itself); the marks it would redraw unchanged
+-- keep their old id.
+function B.stableDraw(listName, drawFn, ...)
+  if PC().stableMarks == false then return drawFn(...) end
+  local st = B.stable[listName] or { bySig = {}, sigOf = {} }
+  B.stable[listName] = st
+  local oldIds = B[listName] or {}
+  local oldBySig = st.bySig
+  local newBySig, newSigOf, keep = {}, {}, {}
+  B[listName] = {}                      -- the draw function's own "remove all" finds nothing to remove
+  local real = {}
+  for fname, idx in pairs(ID_ARG) do
+    local f = trigger.action[fname]
+    if f then
+      real[fname] = f
+      trigger.action[fname] = function(...)
+        local args = { ... }
+        local list = B[listName]
+        local id = args[idx]
+        if not list or id == nil or list[#list] ~= id then return f(...) end   -- not one of this layer's marks
+        local parts = { fname, ":" }
+        for i = 1, select("#", ...) do if i ~= idx then sig(args[i], parts) else parts[#parts + 1] = "#," end end
+        local s = table.concat(parts)
+        local pool = oldBySig[s]
+        local old = pool and table.remove(pool)
+        if old then
+          list[#list] = old; keep[old] = true
+          B.perfStats.kept = B.perfStats.kept + 1
+          newBySig[s] = newBySig[s] or {}; table.insert(newBySig[s], old); newSigOf[old] = s
+          return
+        end
+        B.perfStats.sent = B.perfStats.sent + 1
+        newBySig[s] = newBySig[s] or {}; table.insert(newBySig[s], id); newSigOf[id] = s
+        return f(...)
+      end
+    end
+  end
+  local okDraw, err = pcall(drawFn, ...)
+  for fname, f in pairs(real) do trigger.action[fname] = f end
+  for _, id in ipairs(oldIds) do
+    if not keep[id] then pcall(trigger.action.removeMark, id); B.perfStats.removed = B.perfStats.removed + 1 end
+  end
+  st.bySig, st.sigOf = newBySig, newSigOf
+  if not okDraw then error(err, 0) end
+end
+
+local baseDrawStable = B.draw
+function B.draw(...) return B.stableDraw("marks", baseDrawStable, ...) end
+if B.drawIntel then
+  local baseIntelStable = B.drawIntel
+  function B.drawIntel(...) return B.stableDraw("intelMarks", baseIntelStable, ...) end
+end
+
+-- 2. Difficulty tags are worked out again after each war tick (contacts change then), not per player and line.
+local baseOpsTickPerf = B.opsTick
+function B.opsTick()
+  B.diffCache = {}
+  baseOpsTickPerf()
+  B.perfTick()
+end
+
+-- 3. "DCC perf" in dcs.log every perf.logEveryTicks war ticks: what the server carries, to set against the
+--    FPSmon lines. No clock in the mission scripting environment, so counts only.
+B.perfCount = B.perfCount or { scenery = 0, captures = 0, ticks = 0 }
+local basePerfEvent = B.onOpsEvent
+function B.onOpsEvent(e)
+  if basePerfEvent then basePerfEvent(e) end
+  local ev = world.event
+  if e.id == ev.S_EVENT_DEAD and e.initiator
+     and ok(Object.getCategory, e.initiator) == (Object.Category.SCENERY or 5) then
+    B.perfCount.scenery = B.perfCount.scenery + 1
+  elseif e.id == (ev.S_EVENT_BASE_CAPTURED or 10) then
+    B.perfCount.captures = B.perfCount.captures + 1
+  end
+end
+
+function B.perfLine()
+  local war = B.war
+  local groups, units, dccGroups, dccUnits = 0, 0, 0, 0
+  for _, c in ipairs({ coalition.side.RED, coalition.side.BLUE }) do
+    for _, g in ipairs(ok(coalition.getGroups, c) or {}) do
+      local n = ok(g.getSize, g) or 0
+      groups, units = groups + 1, units + n
+      local name = ok(g.getName, g) or ""
+      if name:sub(1, 4) == "DCC_" then dccGroups, dccUnits = dccGroups + 1, dccUnits + n end
+    end
+  end
+  local players = 0
+  for _ in pairs(B.players or {}) do players = players + 1 end
+  local cb, cr = 0, 0
+  for _ in pairs(war.state.contacts.blue or {}) do cb = cb + 1 end
+  for _ in pairs(war.state.contacts.red or {}) do cr = cr + 1 end
+  local open = 0
+  for _, m in pairs(war.state.missions or {}) do if m.status == "open" then open = open + 1 end end
+  local wr, ws = 0, 0
+  for _, w in ipairs(war.state.wrecks or {}) do if w.scenery then ws = ws + 1 else wr = wr + 1 end end
+  local ps = B.perfStats
+  local line = string.format("DCC perf: players %d, groups %d (DCC %d), units %d (DCC %d), contacts B%d/R%d, "
+    .. "missions open %d, marks %d+%d (sent %d, kept %d, removed %d), wrecks %d+%d buildings, "
+    .. "buildings destroyed %d, base captures %d", players, groups, dccGroups, units, dccUnits, cb, cr, open,
+    #(B.marks or {}), #(B.intelMarks or {}), ps.sent, ps.kept, ps.removed, wr, ws, B.perfCount.scenery,
+    B.perfCount.captures)
+  ps.sent, ps.kept, ps.removed = 0, 0, 0
+  return line
+end
+
+function B.perfTick()
+  local every = PC().logEveryTicks or 1
+  if every <= 0 then return end
+  B.perfCount.ticks = B.perfCount.ticks + 1
+  if B.perfCount.ticks % every == 0 then
+    local s, line = pcall(B.perfLine)
+    if s then U.log("%s", line) end
   end
 end
 

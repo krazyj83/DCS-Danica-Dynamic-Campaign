@@ -111,6 +111,8 @@ Kør disse efter hver ny version. De rører de vigtigste dele af motoren.
 | [P-314](#p-314) | Ingen SCUDs / AI-artilleri (v0.80) |
 | [P-713](#p-713) | Troppepulje ved alle baser (v0.80) |
 | [P-714](#p-714) | Store forsyningskasser 25/50 SU (v0.80) |
+| [S-311](#s-311) | Serveren holder farten (DCC perf) (v0.81) |
+| [P-715](#p-715) | FARP-pads skifter ikke side (v0.81) |
 
 ---
 
@@ -133,7 +135,7 @@ Feedback:
 
 ### S-102
 **Genstart fortsætter krigen**
-`Status: IKKE TESTET` · Kort: alle · Siden v0.1 · Offline: test_dcs_bridge, test_respawn
+`Status: RETEST` · Kort: alle · Siden v0.1 · Offline: test_dcs_bridge, test_respawn
 
 1. Lad krigen køre mindst 30 minutter. Notér *Campaign status* (antal baser, main effort, seneste erobringer).
 2. Ødelæg nogle køretøjer i en garnison, mens du er i live-zonen.
@@ -143,6 +145,8 @@ Feedback:
 stadig færre køretøjer, og vragene ligger der stadig.
 
 Feedback:
+Ændret i v0.81.0: ødelagte bygninger gemmes som højst 40 steder (ét pr. 150 m), og det, sprængningerne ved
+start vælter, gemmes ikke igen.
 
 ### S-103
 **Korrupt gemmefil falder tilbage til backup**
@@ -352,11 +356,13 @@ v0.51.0: pilotsider, seneste sorties og ugentligt Discord-resumé.
 
 1. Få mange spillere spredt over fronten, eller sæt `ext4.perf.levels` lavt i en testbuild.
 
-**Forvent:** Over 700 jordenheder: alle får *"Server busy …"*, live-zonen skrumper, og færre delinger spawner.
+**Forvent:** Over 300 jordenheder: alle får *"Server busy …"*, live-zonen skrumper, og færre delinger spawner.
 Når tallet falder 15 % under grænsen, kommer det tilbage.
 
 Feedback:
 v0.57.0: performance guard fra 550 / 800 enheder (var 700 / 1000).
+v0.81, 29. dec: ønske: guard fra 300 jordenheder (lag på Syria).
+Ændret i v0.81.1: guard fra 300 / 450 enheder (var 550 / 800).
 
 ### S-307
 **Minelægger uden Currenthill-mod**
@@ -391,6 +397,20 @@ La-7 kan stadig spawnes dynamisk på RED's baser.
 
 Feedback: v0.51: fejl på La-7's frekvens 124.00 MHz.
 Rettet i v0.52.0: La-7 har ikke længere et fast slot (kun dynamic spawn).
+
+### S-311
+**Serveren holder farten en hel aften (DCC perf)**
+`Status: IKKE TESTET` · Kort: alle (især Syria) · Siden v0.81 · Offline: test_ext4
+
+1. Kør en aften på mindst 3 timer med spillere og FPSmon-hooken.
+2. Søg i `dcs.log` efter `DCC perf:` (én linje hvert 5. minut) og `FPSmon`.
+
+**Forvent:** `avg_fps` holder sig over ca. 40 hele aftenen, og `peak_frame_time` under 0,5 s. I `DCC perf:` er
+`kept` meget større end `sent` (kortet sendes ikke om), `base captures` er ca. 0, og `buildings destroyed` ved
+start er højst et par hundrede (ikke 1666). Falder FPS stadig: send `dcs.log` – perf-linjerne viser, om det følger
+antallet af enheder (`units`), kontakter eller ødelagte bygninger.
+
+Feedback: v0.80, 29. dec (Syria): FPS faldt fra 58 til 8-15 over 2 timer, med 0,5-3 s hak.
 
 ---
 
@@ -741,7 +761,7 @@ Feedback: v0.75, 6. dec: ønske: en visuel indikation på F10-kortet af basens s
 
 ### P-213
 **Sværhedsgrad og trusler på missionerne**
-`Status: IKKE TESTET` · Spillere: 1-2 · Kort: alle · Siden v0.77 · Offline: test_ext4
+`Status: RETEST` · Spillere: 1-2 · Kort: alle · Siden v0.77 · Offline: test_ext4
 
 1. Åbn *Mission board*. Tjek at hver mission har [E], [M] eller [H] efter navnet.
 2. Tag en [H]-mission og en [E]-mission, og læs briefingen.
@@ -753,6 +773,7 @@ retning. Helikoptere får en advarsel om kanonrækkevidde. En rookie på en [H]-
 Sværhedsgraden bygger på det, jeres side ved (kontakter) – ukendte trusler tæller ikke.
 
 Feedback: v0.76, 6. dec: ønske: sværhedsgrad på missionerne for de nye piloter.
+Ændret i v0.81.0: [E]/[M]/[H] regnes én gang pr. side og mission pr. krigstik (før: for hver spiller og linje).
 
 ### P-214
 **Basestatus ved spawn**
@@ -1153,7 +1174,7 @@ Feedback: v0.76, 6. dec: forslag efter crashet 15. nov (wSimCalendar, skadet AI-
 
 ### P-501
 **Fog of war: kun det, din side har set**
-`Status: IKKE TESTET` · Spillere: 2 (begge sider) · Kort: alle · Siden v0.4 · Offline: test_dcs_intel
+`Status: RETEST` · Spillere: 2 (begge sider) · Kort: alle · Siden v0.4 · Offline: test_dcs_intel
 
 1. Spiller A flyver højt mod et fjendtligt depot. Spiller B (anden side) ser F10.
 2. A flyver lavt 100 km væk.
@@ -1161,6 +1182,8 @@ Feedback: v0.76, 6. dec: forslag efter crashet 15. nov (wSimCalendar, skadet AI-
 **Forvent:** B ser A ved 1, men ikke ved 2. Fjendtlige enheder vises kun, mens en venlig enhed ser dem.
 
 Feedback:
+Ændret i v0.81.0: kortet tegnes ikke længere helt om hvert minut - kun nye, ændrede og forsvundne markeringer
+sendes. Tjek at gamle kontakter stadig forsvinder, og at "(last seen)" stadig skifter.
 
 ### P-502
 **ELINT-cirkel bliver mindre**
@@ -1360,7 +1383,7 @@ Rettet i v0.56.0: en helikopter på byens FARP-pads (1,5 km fra byen) var uden f
 
 ### P-709
 **FARP-pladser: ud af byer og skove**
-`Status: IKKE TESTET` · Spillere: 0-1 (server + 1 pilot) · Kort: alle · Siden v0.74 · Offline: test_ext4
+`Status: RETEST` · Spillere: 0-1 (server + 1 pilot) · Kort: alle · Siden v0.74 · Offline: test_ext4
 
 1. Start missionen og vent 3 minutter. Se i dcs.log efter "DCC: FARP site …" (en linje per by og side) og
    "DCC: FARP site survey done".
@@ -1374,6 +1397,12 @@ Rettet i v0.56.0: en helikopter på byens FARP-pads (1,5 km fra byen) var uden f
 i skov skal markeres med hånden.
 
 Feedback: v0.72, 24. nov: FARP'erne står enten i en skov eller midt i en by, med meget lidt plads at manøvrere på.
+v0.81, 29. dec: ønske: FARP'er uden for byerne og på plan grund. Loggen fra Syria: 14 af 16 pladser dårlige, 8 uden
+forslag (kystbyernes RED-side lå i havet).
+Rettet i v0.81.1: Syria bygget med surveyens 6 forslag (Daraa, Homs og Quneitra RED, Tyre BLUE, Zahle begge).
+Uden plads på egen side søger surveyen nu hele vejen rundt om byen ud til 8 km, mindst 1,2 km fra den anden sides
+FARP, og til sidst en næsten fri plads. Kør Syria igen og send `farp_sites_Syria.json` (eller dcs.log): så kommer
+Irbid, Sidon, Tartus, Tyre RED og Homs BLUE med i næste build.
 
 ### P-710
 **FCR på FARP'erne**
@@ -1444,6 +1473,17 @@ Feedback: v0.79, 23. dec: ønske: genopfyldningsreglen for tropper (som på hang
 Samme kasser i CTLD's *Request Equipment > Supply*, også kun for de store fly.
 
 Feedback: v0.79, 23. dec: ønske: forsyningskasser på 25 og 50 SU, som de større fly og helikoptere kan bære.
+
+### P-715
+**FARP-pads skifter ikke side**
+`Status: IKKE TESTET` · Spillere: 1 · Kort: alle · Siden v0.81 · Offline: test_ext4
+
+1. Find en FARP, hvor der kæmpes (fjendens tropper eller kampvogne tæt på eller på pladsen).
+2. Hold øje med pladsen i 15 min, og se i `dcs.log` efter `base captured` med `place=DCC_FARP_`.
+
+**Forvent:** Ingen `base captured` på `DCC_FARP_`-pads. Pladsen skifter kun side, når kampagnen erobrer basen.
+
+Feedback: v0.80, 29. dec: DCS's egen erobring vendte pads ved Quneitra og Irbid frem og tilbage 99 gange.
 
 ## P-800 · Søkrig og hangarskibe
 

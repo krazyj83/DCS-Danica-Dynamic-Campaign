@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.80.0",
+  version         = "0.81.1",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -134,7 +134,8 @@ DCC.config = {
     -- watchTicks (2 h) - its defenders fight defenceBonus better and it has air cover.
     overwatch       = { enabled = true, stationKm = 4, planeKm = 12, heloKm = 3, planeMinutes = 20, heloMinutes = 15,
                         watchTicks = 24, defenceBonus = 0.15, showWaypoints = true },
-    difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3 },
+    difficulty      = { enabled = true, samKm = 25, groundKm = 8, maxThreats = 3,
+                        cacheS = 60 },   -- v0.81: a mission's [E]/[M]/[H] tag is reused this long (and until the next war tick)
     reconRadiusKm   = 8,      -- recon: overfly within this distance...
     reconMaxAglM    = 4500,   -- ...below this height
     escortRadiusKm  = 15,     -- escort: stay this close to the transport...
@@ -145,6 +146,12 @@ DCC.config = {
   pilotsFile = "pilots.json", -- persistent pilot records (kept across maps)
 
   -- Intel and fog of war (phase 4)
+  -- v0.81: server load (29 Dec Syria lag)
+  perf = {
+    stableMarks   = true,  -- F10 marks that would be drawn again unchanged stay on the map (false: redraw all)
+    logEveryTicks = 1,     -- a "DCC perf" line in dcs.log every N war ticks (0: off)
+  },
+
   intel = {
     enabled        = true,   -- missions and map use only what each side has detected
     staleTicks     = 6,      -- contacts older than 30 min are drawn faded and cannot be tasked
@@ -237,6 +244,9 @@ DCC.config = {
       sideMarginM = 300,             -- BLUE's spots east of the town, RED's west, at least this far off the middle
       kmPenalty = 2,                 -- score per km from the town (closer is better)
       markMaxKm = 6,                 -- a marker counts within this distance of the town
+      wideRingsKm = { 1.5, 2.5, 3.5, 4.5, 6, 8 },   -- v0.81.1: no spot on its own side - all round the town, this far
+      minApartKm = 1.2,              -- v0.81.1: ...but at least this far from the other side's pads
+      relaxBuildings = 5, relaxSlopeM = 9,   -- v0.81.1: last resort, a nearly clear spot (better than a town centre)
     },
     antishipChance = 0.4,     -- chance per hour of an AI strike on a known enemy ship
     -- v0.56: the missions' winds (make_mission.py; DCS cannot change wind while a mission runs). Prevailing
@@ -423,7 +433,10 @@ DCC.config = {
                   sabotageSU = 1, sweepPerPlatoon = 0.004, ambush = 0.25 },
     scaling = { perPlayer = 0.05, max = 0.15, airPerPlayer = 0.25, airMax = 2 },
     ranks = { arty = "Captain", cas = "Major", farp = nil, picture = "Colonel" },  -- farp: rank for FARP spawns; nil = anyone (v0.46, was "Lieutenant Colonel")
-    wrecks = { max = 100, days = 3, scenery = true },   -- v0.57: newest 100 per map (was 300)
+    wrecks = { max = 100, days = 3, scenery = true,     -- v0.57: newest 100 per map (was 300)
+               sceneryMax = 40,        -- v0.81: at most this many ruined-building spots (one blast each at start)
+               sceneryMergeM = 150,    -- v0.81: a building that falls within this of a saved spot is not saved again
+               restoreQuietS = 60 },   -- v0.81: buildings the start-up blasts knock down are not saved
   },
 
   -- CTLD (VEAF CTLD v2, built into the missions): helicopter logistics
@@ -597,7 +610,7 @@ DCC.config = {
     repair = { weight = 1000.01, charge = 2, km = 3 },    -- charge x crateSU = 20 SU
     -- 16. Performance guard: fewer live units when DCS carries many ground units
     perf = { everySec = 60, restore = 0.85, minRadiusKm = 20,
-             levels = { { units = 550, scale = 0.7 }, { units = 800, scale = 0.45 } } },   -- v0.57: was 700 / 1000
+             levels = { { units = 300, scale = 0.7 }, { units = 450, scale = 0.45 } } },   -- v0.81.1: was 550 / 800 (v0.57: 700 / 1000)
   },
 
   -- v0.49: air assault missions (dcc_ext5.lua) and their AI gunship escort (dcc_dcs_ext5.lua)

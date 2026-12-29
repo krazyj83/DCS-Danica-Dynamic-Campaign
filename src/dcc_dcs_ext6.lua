@@ -10,6 +10,8 @@
 --      15 Nov: wSimCalendar / "ai abort mission"); the player who damaged it gets the kill.
 --   4. Tanks and IFVs hold their guns against aircraft until they are closer (ground.armourVsAirPct): helicopters
 --      were lost mostly to armour.
+--   v0.81 (lag on Syria, 29 Dec): stable F10 marks (unchanged marks are not sent again), cached difficulty tags,
+--      a "DCC perf" line in dcs.log every war tick.
 -- ============================================================================
 
 local B, U = DCC.dcs, DCC.util
@@ -77,11 +79,18 @@ function B.missionDifficulty(side, m)
 end
 
 -- " [E]" etc. for the mission board menus.
+-- v0.81: kept for cacheS seconds per side and mission. The menus of every player are rebuilt on every war
+-- tick, take, join and crew rescue, and each line used to scan all known contacts again.
+B.diffCache = {}
 function B.diffTag(p, m)
-  if MC().enabled == false or not p then return "" end
+  if MC().enabled == false or not p or not m then return "" end
+  local now, key = timer.getTime(), p.side .. ":" .. tostring(m.id)
+  local c = B.diffCache[key]
+  if c and now - c.t < (MC().cacheS or 60) then return c.tag end
   local s, d = pcall(B.missionDifficulty, p.side, m)
-  if not s or not d then return "" end
-  return " [" .. d:sub(1, 1) .. "]"
+  local tag = (s and d) and (" [" .. d:sub(1, 1) .. "]") or ""
+  B.diffCache[key] = { t = now, tag = tag }
+  return tag
 end
 
 local baseBrief = B.brief
@@ -357,5 +366,150 @@ function B.drawOps(newMark, toVec3)
           "OW " .. war:nodeName(id) .. (watched and " - watched" or ""))
       end
     end
+  end
+end
+
+-- ===========================================================================
+-- v0.81: lag (29 Dec, Syria: the server fell from 58 to 8-15 fps over 2 h, with 0.5-3 s stalls)
+-- ===========================================================================
+local function PC() return DCC.config.perf or {} end
+
+-- 1. Stable F10 marks. The war layer (every 5 min, ~300 marks) and the intel layer (every 60 s, two marks per
+--    known contact) were removed and drawn again in full each time: every mark is a message to every client, and
+--    the intel layer grows with what the sides know. Now a mark that would be drawn again exactly the same stays
+--    on the map; only new, changed and gone marks are sent.
+local ID_ARG = { textToAll = 2, circleToAll = 2, lineToAll = 2, arrowToAll = 2, rectToAll = 2, quadToAll = 2,
+                 markupToAll = 3 }
+
+local function sig(v, out)
+  local t = type(v)
+  if t == "number" then out[#out + 1] = string.format("%.1f", v)
+  elseif t == "table" then
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    out[#out + 1] = "{"
+    for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "="; sig(v[k], out) end
+    out[#out + 1] = "}"
+  else out[#out + 1] = tostring(v) end
+  out[#out + 1] = ","
+end
+
+B.stable = B.stable or {}
+B.perfStats = B.perfStats or { sent = 0, kept = 0, removed = 0 }
+
+-- drawFn draws into B[listName] (it clears and refills that list itself); the marks it would redraw unchanged
+-- keep their old id.
+function B.stableDraw(listName, drawFn, ...)
+  if PC().stableMarks == false then return drawFn(...) end
+  local st = B.stable[listName] or { bySig = {}, sigOf = {} }
+  B.stable[listName] = st
+  local oldIds = B[listName] or {}
+  local oldBySig = st.bySig
+  local newBySig, newSigOf, keep = {}, {}, {}
+  B[listName] = {}                      -- the draw function's own "remove all" finds nothing to remove
+  local real = {}
+  for fname, idx in pairs(ID_ARG) do
+    local f = trigger.action[fname]
+    if f then
+      real[fname] = f
+      trigger.action[fname] = function(...)
+        local args = { ... }
+        local list = B[listName]
+        local id = args[idx]
+        if not list or id == nil or list[#list] ~= id then return f(...) end   -- not one of this layer's marks
+        local parts = { fname, ":" }
+        for i = 1, select("#", ...) do if i ~= idx then sig(args[i], parts) else parts[#parts + 1] = "#," end end
+        local s = table.concat(parts)
+        local pool = oldBySig[s]
+        local old = pool and table.remove(pool)
+        if old then
+          list[#list] = old; keep[old] = true
+          B.perfStats.kept = B.perfStats.kept + 1
+          newBySig[s] = newBySig[s] or {}; table.insert(newBySig[s], old); newSigOf[old] = s
+          return
+        end
+        B.perfStats.sent = B.perfStats.sent + 1
+        newBySig[s] = newBySig[s] or {}; table.insert(newBySig[s], id); newSigOf[id] = s
+        return f(...)
+      end
+    end
+  end
+  local okDraw, err = pcall(drawFn, ...)
+  for fname, f in pairs(real) do trigger.action[fname] = f end
+  for _, id in ipairs(oldIds) do
+    if not keep[id] then pcall(trigger.action.removeMark, id); B.perfStats.removed = B.perfStats.removed + 1 end
+  end
+  st.bySig, st.sigOf = newBySig, newSigOf
+  if not okDraw then error(err, 0) end
+end
+
+local baseDrawStable = B.draw
+function B.draw(...) return B.stableDraw("marks", baseDrawStable, ...) end
+if B.drawIntel then
+  local baseIntelStable = B.drawIntel
+  function B.drawIntel(...) return B.stableDraw("intelMarks", baseIntelStable, ...) end
+end
+
+-- 2. Difficulty tags are worked out again after each war tick (contacts change then), not per player and line.
+local baseOpsTickPerf = B.opsTick
+function B.opsTick()
+  B.diffCache = {}
+  baseOpsTickPerf()
+  B.perfTick()
+end
+
+-- 3. "DCC perf" in dcs.log every perf.logEveryTicks war ticks: what the server carries, to set against the
+--    FPSmon lines. No clock in the mission scripting environment, so counts only.
+B.perfCount = B.perfCount or { scenery = 0, captures = 0, ticks = 0 }
+local basePerfEvent = B.onOpsEvent
+function B.onOpsEvent(e)
+  if basePerfEvent then basePerfEvent(e) end
+  local ev = world.event
+  if e.id == ev.S_EVENT_DEAD and e.initiator
+     and ok(Object.getCategory, e.initiator) == (Object.Category.SCENERY or 5) then
+    B.perfCount.scenery = B.perfCount.scenery + 1
+  elseif e.id == (ev.S_EVENT_BASE_CAPTURED or 10) then
+    B.perfCount.captures = B.perfCount.captures + 1
+  end
+end
+
+function B.perfLine()
+  local war = B.war
+  local groups, units, dccGroups, dccUnits = 0, 0, 0, 0
+  for _, c in ipairs({ coalition.side.RED, coalition.side.BLUE }) do
+    for _, g in ipairs(ok(coalition.getGroups, c) or {}) do
+      local n = ok(g.getSize, g) or 0
+      groups, units = groups + 1, units + n
+      local name = ok(g.getName, g) or ""
+      if name:sub(1, 4) == "DCC_" then dccGroups, dccUnits = dccGroups + 1, dccUnits + n end
+    end
+  end
+  local players = 0
+  for _ in pairs(B.players or {}) do players = players + 1 end
+  local cb, cr = 0, 0
+  for _ in pairs(war.state.contacts.blue or {}) do cb = cb + 1 end
+  for _ in pairs(war.state.contacts.red or {}) do cr = cr + 1 end
+  local open = 0
+  for _, m in pairs(war.state.missions or {}) do if m.status == "open" then open = open + 1 end end
+  local wr, ws = 0, 0
+  for _, w in ipairs(war.state.wrecks or {}) do if w.scenery then ws = ws + 1 else wr = wr + 1 end end
+  local ps = B.perfStats
+  local line = string.format("DCC perf: players %d, groups %d (DCC %d), units %d (DCC %d), contacts B%d/R%d, "
+    .. "missions open %d, marks %d+%d (sent %d, kept %d, removed %d), wrecks %d+%d buildings, "
+    .. "buildings destroyed %d, base captures %d", players, groups, dccGroups, units, dccUnits, cb, cr, open,
+    #(B.marks or {}), #(B.intelMarks or {}), ps.sent, ps.kept, ps.removed, wr, ws, B.perfCount.scenery,
+    B.perfCount.captures)
+  ps.sent, ps.kept, ps.removed = 0, 0, 0
+  return line
+end
+
+function B.perfTick()
+  local every = PC().logEveryTicks or 1
+  if every <= 0 then return end
+  B.perfCount.ticks = B.perfCount.ticks + 1
+  if B.perfCount.ticks % every == 0 then
+    local s, line = pcall(B.perfLine)
+    if s then U.log("%s", line) end
   end
 end

@@ -13,6 +13,8 @@
 --     the repository and rebuild the .miz: make_mission.py puts the pads there (a marked spot before the
 --     survey's, the survey's before the old blind one).
 -- The pads cannot move while a mission runs (they are airbases baked into the .miz).
+-- v0.81.1: when that side of the town has no clear spot, the survey looks all round it out to 8 km (RED's side of
+-- a coastal town is the sea), and last for a nearly clear one (relaxBuildings, relaxSlopeM).
 -- ============================================================================
 
 local B, U = DCC.dcs, DCC.util
@@ -80,21 +82,42 @@ function B.surveyFarpSite(id, side)
   local rec = { now = B.farpSiteScore(now.x, now.z) }
   rec.now.lat, rec.now.lon = ll(now)
   local sign = (side == "blue") and 1 or -1           -- BLUE's pads east of the town (+z), RED's west
+  -- v0.81.1: the other side's pads (its spot if surveyed already) - the two FARPs stay apart
+  local other = side == "blue" and "red" or "blue"
+  local orec = B.farpSites[id] and B.farpSites[id][other]
+  local op = (orec and orec.best) or B.farpPadCentre(id, other)
+  local apart = (c.minApartKm or 1.2) * 1000
+  -- pass 1: own side of the town, no buildings, flat (as v0.74)
+  -- pass 2 (v0.81.1): all round the town and further out - RED's side of a coastal town is the sea
+  -- pass 3 (v0.81.1): the best nearly clear spot (a few buildings, a little slope) - better than a town centre
+  local passes = {
+    { rings = c.ringsKm or { 1.5, 2.5, 3.5, 4.5 }, anySide = false },
+    { rings = c.wideRingsKm or { 1.5, 2.5, 3.5, 4.5, 6, 8 }, anySide = true },
+    { rings = c.wideRingsKm or { 1.5, 2.5, 3.5, 4.5, 6, 8 }, anySide = true, relaxed = true },
+  }
   local best
-  for _, km in ipairs(c.ringsKm or { 1.5, 2.5, 3.5, 4.5 }) do
-    local n = c.bearings or 16
-    for k = 0, n - 1 do
-      local a = k * 2 * math.pi / n
-      local dx, dz = math.cos(a) * km * 1000, math.sin(a) * km * 1000
-      if dz * sign >= (c.sideMarginM or 300) then
-        local s = B.farpSiteScore(town.x + dx, town.z + dz)
-        s.score = s.score + km * (c.kmPenalty or 2)
-        if s.ok and (not best or s.score < best.score) then
-          best = s
-          best.x, best.z, best.km = town.x + dx, town.z + dz, km
+  for pass, ps in ipairs(passes) do
+    for _, km in ipairs(ps.rings) do
+      local n = c.bearings or 16
+      for k = 0, n - 1 do
+        local a = k * 2 * math.pi / n
+        local dx, dz = math.cos(a) * km * 1000, math.sin(a) * km * 1000
+        local x, z = town.x + dx, town.z + dz
+        local sideOk = ps.anySide or dz * sign >= (c.sideMarginM or 300)
+        local farOk = not op or not ps.anySide or (x - op.x) ^ 2 + (z - op.z) ^ 2 >= apart ^ 2
+        if sideOk and farOk then
+          local s = B.farpSiteScore(x, z)
+          s.score = s.score + km * (c.kmPenalty or 2)
+          local usable = s.ok or (ps.relaxed and s.wet == 0 and s.road <= (c.maxRoadPoints or 1)
+            and s.buildings <= (c.relaxBuildings or 5) and s.slope <= (c.relaxSlopeM or 9))
+          if usable and (not best or s.score < best.score) then
+            best = s
+            best.x, best.z, best.km, best.pass = x, z, km, pass
+          end
         end
       end
     end
+    if best then break end
   end
   if best then best.lat, best.lon = ll(best) end
   rec.best = best
@@ -103,8 +126,10 @@ function B.surveyFarpSite(id, side)
   local cur = rec.now
   U.log("FARP site %s %s: now %d building(s) within %d m, %.0f m slope%s%s -> %s", id, side, cur.buildings,
     c.buildingM or 250, cur.slope, cur.wet > 0 and ", water" or "", cur.road > (c.maxRoadPoints or 1) and ", road" or "",
-    cur.ok and "fine where it is" or (best and string.format("suggest %.5f, %.5f (%d buildings, %.0f m slope, %.1f km out)",
-      best.lat, best.lon, best.buildings, best.slope, best.km) or "no clear spot found nearby - mark one on the F10 map"))
+    cur.ok and "fine where it is" or (best and string.format("suggest %.5f, %.5f (%d buildings, %.0f m slope, %.1f km out%s)",
+      best.lat, best.lon, best.buildings, best.slope, best.km,
+      best.pass == 2 and ", other side of the town" or (best.pass == 3 and ", nearly clear" or ""))
+      or "no clear spot found within 8 km - mark one on the F10 map"))
   return rec
 end
 

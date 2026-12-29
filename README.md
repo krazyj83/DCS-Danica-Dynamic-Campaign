@@ -576,7 +576,8 @@ at FARPs since v0.46 (`ext.ranks.farp`, was Lieutenant Colonel).
 * **Convoy ambushes** — an escorted convoy meets a second ambush further down the road, and a live,
   unescorted front convoy near players can be ambushed too (30 %).
 * **Persistent wrecks** — destroyed vehicles stay as wrecks through restarts (3 days, at most the newest 100 per map, v0.57), and
-  destroyed buildings stay destroyed.
+  destroyed buildings stay destroyed (v0.81: at most 40 ruined spots, one per 150 m; what the start-up blasts knock
+  down is not saved again, so the ruins no longer spread a little further at every restart).
 
 ## FARPs
 
@@ -693,8 +694,9 @@ far from players. Within 15 km everything is real, as before. Air defence always
 - Persistent wrecks: the newest **100** per map (was 300). Night flares: one every **5 min** (was 2). AI and
   defender smoke: at most every **20 min** (was 10). Fire missions: **6 rounds** (was 12).
 
-**Performance guard.** Every minute the engine counts the ground units in DCS. From **550** it shrinks the
-war in the field (level 1, scale 0.7), from **800** further (level 2, scale 0.45) (v0.57: was 700 / 1000):
+**Performance guard.** Every minute the engine counts the ground units in DCS. From **300** it shrinks the
+war in the field (level 1, scale 0.7), from **450** further (level 2, scale 0.45) (v0.81.1: was 550 / 800;
+v0.57: 700 / 1000):
 
 | | normal | level 1 | level 2 |
 | --- | --- | --- | --- |
@@ -988,6 +990,12 @@ OK/WARN line each to `dcs.log` (search for `self-check`) and to `DCC\selfcheck.t
 HQs' aircraft stock, FARP pads and their stock, the weapon shelves, GPS, the AI templates, CTLD and the server hook.
 Warnings are also shown on screen for a minute. A correctly set-up server shows 0 warnings.
 
+**Performance log (v0.81).** Every war tick (5 min) `dcs.log` gets one `DCC perf:` line: players, groups and units
+(all and DCC's own), known contacts per side, open missions, F10 marks (and how many were sent, kept or removed since
+the last line), saved wrecks and ruins, buildings destroyed and DCS base captures since the start. Set it against
+the `FPSmon` lines when the server slows down. The F10 map is no longer redrawn in full: a mark that would be drawn
+again unchanged stays, so only new, changed and gone marks reach the clients (`perf.stableMarks`).
+
 **Admin commands.** Take a **Game Master** slot (every mission has one per side) and type in chat:
 
 | Command | Does |
@@ -1082,7 +1090,7 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `supply.startSU` | 50 | Every base starts the war with at least this much supply (depots 150) (v0.38) |
 | `supply.airMinStock` | 2 | Never fewer of any own type at an own airbase (v0.38) |
 | `world.farpPads` | 2 | Helipads per FARP (must match `FARP_PADS` in make_mission.py) (v0.38) |
-| `world.farpSurvey` | buildings 250 m, slope 6 m, rings 1.5–4.5 km | FARP site survey at mission start and `FARP <town>` markers; output `farp_sites_<Map>.json` (v0.74) |
+| `world.farpSurvey` | buildings 250 m, slope 6 m, rings 1.5–4.5 km (then all round to 8 km, v0.81.1) | FARP site survey at mission start and `FARP <town>` markers; output `farp_sites_<Map>.json` (v0.74) |
 | `ctld.dropKeepSec` / `dropWatchSec` | 60 s / 180 s | A parachuted crate stays on the ground this long after delivery / is watched this long for its touchdown (v0.74) |
 | `world.farpHelos` / `farpWeapons` / `farpFuel` | 10, 50, 1000 | Per FARP pad: helicopters of each own type, each weapon on the shelf, fuel in tons (fuel is baked into the mission) (v0.44). The AH-64D's **FCR** radar is on the FARP shelves too (v0.78; `world.farpWeaponMatch`) |
 | `ctld.bigSupplyCrates` / `bigCrateTypes` | 25 SU 1250 kg, 50 SU 2500 kg; CH-47F, Mi-8, C-130J | Large supply crates and who may carry them (v0.80) |
@@ -1128,7 +1136,11 @@ Every number is in `src/dcc_config.lua` with a comment. The ones that matter mos
 | `ext4.mines.layerShips` / `layerSpeedKmh` / `detectAt` / `spotKm` | Castle / Bykov → Molniya, 30 km/h, 30 %, 20 km | Minelayer ships |
 | `ext4.bogey` | 60 s, 100 nm | Bogey dope: contact age and range |
 | `ext4.repair` | 1 t, 20 SU, 3 km | Engineer repair kit |
-| `ext4.perf.levels` | 550 → 0.7, 800 → 0.45 | Performance guard: ground units and scale per level |
+| `ext4.perf.levels` | 300 → 0.7, 450 → 0.45 (v0.81.1) | Performance guard: ground units and scale per level |
+| `perf.stableMarks` | true | v0.81: unchanged F10 marks stay on the map instead of being removed and sent again |
+| `perf.logEveryTicks` | 1 | v0.81: a `DCC perf:` line in dcs.log every N war ticks (0: off) |
+| `missions.difficulty.cacheS` | 60 s | v0.81: a mission's [E]/[M]/[H] tag is reused this long (and until the next tick) |
+| `ext.wrecks.sceneryMax` / `sceneryMergeM` | 40, 150 m | v0.81: ruined-building spots kept, and how close two count as one |
 
 Phase 3 settings are in `ops` (SAM repair times and costs, structures, AI air pools, air
 cover, ambush chance, CSAR timeout, crate size) and `missions` (board size per type, CAP time,

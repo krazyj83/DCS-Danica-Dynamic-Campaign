@@ -332,20 +332,20 @@ print(" Performance guard")
 check("counts the ground units in DCS", B.groundUnitCount() > 0, B.groundUnitCount())
 local realCount = B.groundUnitCount
 local R0, P0, S0, U0 = cfg.liveRadiusKm, cfg.maxLivePlatoons, cfg.ground.skirmishMax, cfg.ext3.popup.max
-B.groundUnitCount = function() return 650 end      -- v0.57: guard from 550 / 800 units (was 700 / 1000)
+B.groundUnitCount = function() return 350 end      -- v0.81.1: guard from 300 / 450 units (was 550 / 800)
 B.perfCheck(true)
-check("650 units: level 1, smaller bubble", B.x4.perfLevel == 1 and cfg.liveRadiusKm < R0 and cfg.maxLivePlatoons < P0,
+check("350 units: level 1, smaller bubble", B.x4.perfLevel == 1 and cfg.liveRadiusKm < R0 and cfg.maxLivePlatoons < P0,
   cfg.liveRadiusKm .. " km / " .. cfg.maxLivePlatoons)
 check("...and the server is told", (MOCK.texts[#MOCK.texts] or ""):find("Server busy", 1, true) ~= nil)
-B.groundUnitCount = function() return 1200 end
+B.groundUnitCount = function() return 600 end
 B.perfCheck(true)
-check("1200 units: level 2", B.x4.perfLevel == 2 and cfg.ground.skirmishMax < S0 and cfg.ext3.popup.max <= U0)
-B.groundUnitCount = function() return 750 end
+check("600 units: level 2", B.x4.perfLevel == 2 and cfg.ground.skirmishMax < S0 and cfg.ext3.popup.max <= U0)
+B.groundUnitCount = function() return 400 end
 B.perfCheck(true)
-check("750 (just below): stays at level 2 (no flicker)", B.x4.perfLevel == 2)
-B.groundUnitCount = function() return 300 end
+check("400 (just below): stays at level 2 (no flicker)", B.x4.perfLevel == 2)
+B.groundUnitCount = function() return 200 end
 B.perfCheck(true)
-check("300: everything back", B.x4.perfLevel == 0 and cfg.liveRadiusKm == R0 and cfg.maxLivePlatoons == P0
+check("200: everything back", B.x4.perfLevel == 0 and cfg.liveRadiusKm == R0 and cfg.maxLivePlatoons == P0
   and cfg.ground.skirmishMax == S0 and cfg.ext3.popup.max == U0)
 B.groundUnitCount = realCount
 
@@ -774,8 +774,8 @@ B.forced[mvC.id] = true
 check("a convoy on a taken escort mission is always real", B.moveNear(mvC))
 B.forced[mvC.id] = nil
 B.playerPositions = realPP
-check("v0.57 settings: live bubble 25 km, 60 platoons, guard at 550 units, 100 wrecks, flares every 5 min",
-  DCC.config.liveRadiusKm == 25 and DCC.config.maxLivePlatoons == 60 and DCC.config.ext4.perf.levels[1].units == 550
+check("v0.57 settings: live bubble 25 km, 60 platoons, guard at 300 units (v0.81.1), 100 wrecks, flares every 5 min",
+  DCC.config.liveRadiusKm == 25 and DCC.config.maxLivePlatoons == 60 and DCC.config.ext4.perf.levels[1].units == 300
   and DCC.config.ext.wrecks.max == 100 and DCC.config.ext3.illum.everySec == 300 and DCC.config.ext3.illum.callEverySec == 300)
 fcHeli.alive = false
 gp.exists = false
@@ -1246,12 +1246,24 @@ check("open ground: RED's pads are fine where they are", B.surveyFarpSite(ft, "r
 local realH = land.getHeight
 land.getHeight = function(p) return (p.y > tp.z) and (p.y - tp.z) * 0.1 or 0 end   -- Vec2: y is east   -- a 10 % hillside east
 local steep = B.surveyFarpSite(ft, "blue")
-check("on a 10 % slope: no spot east of the town is usable", not steep.now.ok and steep.best == nil and steep.now.slope > 6,
-  steep.now.slope)
+check("on a 10 % slope east: a flat spot on the other side of the town (v0.81.1)", not steep.now.ok and steep.now.slope > 6
+  and steep.best ~= nil and steep.best.pass == 2 and steep.best.z < tp.z, steep.best and steep.best.pass)
 land.getHeight = realH
 local realS = land.getSurfaceType
 land.getSurfaceType = function(p) return (p.y < tp.z - 1000) and land.SurfaceType.WATER or land.SurfaceType.LAND end
-check("in the water: not usable", B.surveyFarpSite(ft, "red").now.ok == false)
+local wet = B.surveyFarpSite(ft, "red")
+check("in the water: not usable", wet.now.ok == false)
+local bc = B.farpPadCentre(ft, "blue")
+check("...a coastal town's RED FARP goes inland, away from BLUE's pads (v0.81.1)", wet.best ~= nil
+  and wet.best.z > tp.z - 1000 and ((wet.best.x - bc.x) ^ 2 + (wet.best.z - bc.z) ^ 2) >= 1200 ^ 2,
+  wet.best and wet.best.pass)
+-- nothing clear anywhere: the nearly clear spot beats a town centre
+local realSO = world.searchObjects
+world.searchObjects = function(cat, vol, fn) for _ = 1, 3 do fn() end end   -- 3 buildings everywhere
+local near = B.surveyFarpSite(ft, "blue")
+check("...and with a few buildings everywhere, the nearly clear spot (v0.81.1)", near.best ~= nil and near.best.pass == 3
+  and near.best.buildings == 3, near.best and near.best.pass)
+world.searchObjects = realSO
 land.getSurfaceType = realS
 B.surveyFarpSite(ft, "red")
 B.surveyFarpSite(ft, "blue")
@@ -1273,6 +1285,121 @@ local nMarks = 0
 for _ in pairs(war.state.farpMarks) do nMarks = nMarks + 1 end
 MOCK.fire({ id = 25, coalition = 2, text = "SAM here", pos = mpos, initiator = viper })
 check("ordinary markers are left alone", nMarks == 1)
+end)()
+
+print(" v0.81 lag fixes")
+;(function()
+-- stable F10 marks: an unchanged redraw sends nothing
+local sends = 0
+local realT, realC = trigger.action.textToAll, trigger.action.circleToAll
+local function countSends()
+  sends = 0
+  trigger.action.textToAll = function(...) sends = sends + 1; return realT(...) end
+  trigger.action.circleToAll = function(...) sends = sends + 1; return realC(...) end
+end
+local function restore() trigger.action.textToAll, trigger.action.circleToAll = realT, realC end
+B.draw()
+local before = {}
+for _, id in ipairs(B.marks) do before[id] = true end
+countSends(); B.draw(); restore()
+local same = #B.marks > 50
+for _, id in ipairs(B.marks) do if not before[id] then same = false end end
+check("an unchanged war layer is not sent again (" .. #B.marks .. " marks)", sends == 0 and same, sends)
+local onMap = 0
+for _, id in ipairs(B.marks) do if MOCK.marks[id] then onMap = onMap + 1 end end
+check("...and every kept mark is still on the map", onMap == #B.marks, onMap .. "/" .. #B.marks)
+-- a base changes hands: only what changed is sent, the rest stays
+local flip
+for _, id in ipairs(war.T.order) do
+  if not flip and war.state.nodes[id].side == "red" and war.T.nodes[id].kind ~= "carrier" then flip = id end
+end
+war.state.nodes[flip].side = "blue"
+countSends(); B.draw(); restore()
+check("a captured base redraws its own marks only", sends > 0 and sends < #B.marks / 2, sends)
+local stale = 0
+for id in pairs(before) do
+  local kept = false
+  for _, k in ipairs(B.marks) do if k == id then kept = true end end
+  if not kept and MOCK.marks[id] then stale = stale + 1 end
+end
+check("...and the old marks it replaced are removed", stale == 0, stale)
+war.state.nodes[flip].side = "red"
+B.draw()
+-- the intel layer (every 60 s) likewise
+B.drawIntel()
+local n1 = #B.intelMarks
+countSends(); B.drawIntel(); restore()
+check("an unchanged intel layer is not sent again", sends == 0 and #B.intelMarks == n1, sends .. " / " .. n1)
+DCC.config.perf.stableMarks = false
+countSends(); B.draw(); restore()
+check("perf.stableMarks = false: everything redrawn as before", sends > 50, sends)
+DCC.config.perf.stableMarks = true
+B.draw()
+
+-- difficulty tags: worked out once per side and mission, not per player and menu line
+local calls, realD = 0, B.missionDifficulty
+B.missionDifficulty = function(...) calls = calls + 1; return realD(...) end
+B.diffCache = {}
+local p = B.players[viper:getName()]
+local ms = {}
+for _, m in pairs(war.state.missions) do if m.status == "open" and #ms < 5 then ms[#ms + 1] = m end end
+for _ = 1, 4 do for _, m in ipairs(ms) do B.diffTag(p, m) end end
+check("difficulty tags are cached", #ms > 0 and calls == #ms, calls .. " for " .. #ms)
+MOCK.advance(300)
+local c0 = calls
+for _, m in ipairs(ms) do if war.state.missions[m.id] then B.diffTag(p, m) end end
+check("...and worked out again after a war tick", calls > c0)
+B.missionDifficulty = realD
+
+-- FARP pads keep their side: DCS's own capture is off and a flipped pad is put back
+local fid
+for _, id in ipairs(war.T.order) do
+  if not fid and war:canHaveFarp(id) and not B.airbases[id] then fid = id end
+end
+local fp = B.nodePos[fid]
+local pb = MOCK.addFarp("DCC_FARP_" .. fid .. "_blue", fp.x + 2000, fp.z, 2)
+local pr = MOCK.addFarp("DCC_FARP_" .. fid .. "_red", fp.x - 2000, fp.z, 1)
+B.reconcileFarps()
+check("FARP pads: DCS auto-capture switched off", pb.auto == false and pr.auto == false)
+pr.coalition = 2                -- blue troops stood on the red pad
+B.reconcileFarps()
+check("...and a pad DCS flipped goes back to its side", pr.coalition == 1 and pb.coalition == 2)
+
+-- wrecks: the start-up blasts are not saved again; ruins merge; old saves are thinned
+war.state.wrecks = {}
+local function building(x, z)
+  return setmetatable({ objCat = 5, name = "1234", alive = false, x = x, z = z }, MOCK.UnitMT)
+end
+B.restoreWrecks()
+B.recordWreck(building(1000, 1000))
+check("buildings knocked down by the start-up blasts are not saved", #war.state.wrecks == 0)
+MOCK.advance(120)
+B.recordWreck(building(1000, 1000))
+B.recordWreck(building(1050, 1040))
+B.recordWreck(building(5000, 1000))
+check("a building next to a saved ruin is not saved again", #war.state.wrecks == 2, #war.state.wrecks)
+war.state.wrecks = {}
+for i = 1, 100 do war:addWreck({ scenery = true, x = 30000 + (i % 10) * 40, z = 30000 + i * 25 }) end
+war:addWreck({ type = "T-72B", cat = "Armor", x = 1, z = 1 })
+war:wrecksTick()
+local nb, nv = 0, 0
+for _, w in ipairs(war.state.wrecks) do if w.scenery then nb = nb + 1 else nv = nv + 1 end end
+check("an old save's 100 ruins side by side are thinned", nb > 0 and nb <= DCC.config.ext.wrecks.sceneryMax, nb)
+check("...and vehicle wrecks are kept", nv == 1)
+
+-- the perf line
+local seen
+local realLog = DCC.util.log
+DCC.util.log = function(fmt, ...)
+  local msg = string.format(fmt, ...)
+  if msg:find("DCC perf:", 1, true) then seen = msg end
+  return realLog(fmt, ...)
+end
+MOCK.advance(300)
+DCC.util.log = realLog
+check("a \"DCC perf\" line every war tick", seen ~= nil and seen:find("contacts B", 1, true) ~= nil
+  and seen:find("marks", 1, true) ~= nil, seen)
+print("    " .. tostring(seen))
 end)()
 
 print(" A day")

@@ -1,0 +1,147 @@
+{
+ "map": "Syria",
+ "version": "0.80.0",
+ "from": "dcs.log 29 Dec 2026 (survey lines)",
+ "sites": {
+  "daraa": {
+   "blue": {
+    "source": "now",
+    "buildings": 0,
+    "slope": 5
+   },
+   "red": {
+    "lat": 32.63429,
+    "lon": 36.0944,
+    "source": "survey",
+    "buildings": 0,
+    "slope": 2,
+    "was": {
+     "buildings": 0,
+     "slope": 12
+    }
+   }
+  },
+  "homs": {
+   "blue": {
+    "source": "now",
+    "problem": true,
+    "buildings": 351,
+    "slope": 12
+   },
+   "red": {
+    "lat": 34.7209,
+    "lon": 36.68403,
+    "source": "survey",
+    "buildings": 0,
+    "slope": 2,
+    "was": {
+     "buildings": 55,
+     "slope": 4
+    }
+   }
+  },
+  "irbid": {
+   "blue": {
+    "source": "now",
+    "problem": true,
+    "buildings": 237,
+    "slope": 8
+   },
+   "red": {
+    "source": "now",
+    "problem": true,
+    "buildings": 330,
+    "slope": 19
+   }
+  },
+  "quneitra": {
+   "blue": {
+    "source": "now",
+    "buildings": 0,
+    "slope": 3
+   },
+   "red": {
+    "lat": 33.13398,
+    "lon": 35.79897,
+    "source": "survey",
+    "buildings": 0,
+    "slope": 2,
+    "was": {
+     "buildings": 92,
+     "slope": 7
+    }
+   }
+  },
+  "sidon": {
+   "blue": {
+    "source": "now",
+    "problem": true,
+    "buildings": 4,
+    "slope": 18
+   },
+   "red": {
+    "source": "now",
+    "problem": true,
+    "buildings": 0,
+    "slope": 0
+   }
+  },
+  "tartus": {
+   "blue": {
+    "source": "now",
+    "problem": true,
+    "buildings": 33,
+    "slope": 5
+   },
+   "red": {
+    "source": "now",
+    "problem": true,
+    "buildings": 0,
+    "slope": 0
+   }
+  },
+  "tyre": {
+   "blue": {
+    "lat": 33.27936,
+    "lon": 35.22838,
+    "source": "survey",
+    "buildings": 0,
+    "slope": 2,
+    "was": {
+     "buildings": 226,
+     "slope": 5
+    }
+   },
+   "red": {
+    "source": "now",
+    "problem": true,
+    "buildings": 0,
+    "slope": 0
+   }
+  },
+  "zahle": {
+   "blue": {
+    "lat": 33.83161,
+    "lon": 35.94743,
+    "source": "survey",
+    "buildings": 0,
+    "slope": 2,
+    "was": {
+     "buildings": 62,
+     "slope": 43
+    }
+   },
+   "red": {
+    "lat": 33.80809,
+    "lon": 35.88477,
+    "source": "survey",
+    "buildings": 0,
+    "slope": 4,
+    "was": {
+     "buildings": 0,
+     "slope": 27
+    }
+   }
+  }
+ }
+}
