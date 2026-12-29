@@ -332,20 +332,20 @@ print(" Performance guard")
 check("counts the ground units in DCS", B.groundUnitCount() > 0, B.groundUnitCount())
 local realCount = B.groundUnitCount
 local R0, P0, S0, U0 = cfg.liveRadiusKm, cfg.maxLivePlatoons, cfg.ground.skirmishMax, cfg.ext3.popup.max
-B.groundUnitCount = function() return 650 end      -- v0.57: guard from 550 / 800 units (was 700 / 1000)
+B.groundUnitCount = function() return 350 end      -- v0.81.1: guard from 300 / 450 units (was 550 / 800)
 B.perfCheck(true)
-check("650 units: level 1, smaller bubble", B.x4.perfLevel == 1 and cfg.liveRadiusKm < R0 and cfg.maxLivePlatoons < P0,
+check("350 units: level 1, smaller bubble", B.x4.perfLevel == 1 and cfg.liveRadiusKm < R0 and cfg.maxLivePlatoons < P0,
   cfg.liveRadiusKm .. " km / " .. cfg.maxLivePlatoons)
 check("...and the server is told", (MOCK.texts[#MOCK.texts] or ""):find("Server busy", 1, true) ~= nil)
-B.groundUnitCount = function() return 1200 end
+B.groundUnitCount = function() return 600 end
 B.perfCheck(true)
-check("1200 units: level 2", B.x4.perfLevel == 2 and cfg.ground.skirmishMax < S0 and cfg.ext3.popup.max <= U0)
-B.groundUnitCount = function() return 750 end
+check("600 units: level 2", B.x4.perfLevel == 2 and cfg.ground.skirmishMax < S0 and cfg.ext3.popup.max <= U0)
+B.groundUnitCount = function() return 400 end
 B.perfCheck(true)
-check("750 (just below): stays at level 2 (no flicker)", B.x4.perfLevel == 2)
-B.groundUnitCount = function() return 300 end
+check("400 (just below): stays at level 2 (no flicker)", B.x4.perfLevel == 2)
+B.groundUnitCount = function() return 200 end
 B.perfCheck(true)
-check("300: everything back", B.x4.perfLevel == 0 and cfg.liveRadiusKm == R0 and cfg.maxLivePlatoons == P0
+check("200: everything back", B.x4.perfLevel == 0 and cfg.liveRadiusKm == R0 and cfg.maxLivePlatoons == P0
   and cfg.ground.skirmishMax == S0 and cfg.ext3.popup.max == U0)
 B.groundUnitCount = realCount
 
@@ -774,8 +774,8 @@ B.forced[mvC.id] = true
 check("a convoy on a taken escort mission is always real", B.moveNear(mvC))
 B.forced[mvC.id] = nil
 B.playerPositions = realPP
-check("v0.57 settings: live bubble 25 km, 60 platoons, guard at 550 units, 100 wrecks, flares every 5 min",
-  DCC.config.liveRadiusKm == 25 and DCC.config.maxLivePlatoons == 60 and DCC.config.ext4.perf.levels[1].units == 550
+check("v0.57 settings: live bubble 25 km, 60 platoons, guard at 300 units (v0.81.1), 100 wrecks, flares every 5 min",
+  DCC.config.liveRadiusKm == 25 and DCC.config.maxLivePlatoons == 60 and DCC.config.ext4.perf.levels[1].units == 300
   and DCC.config.ext.wrecks.max == 100 and DCC.config.ext3.illum.everySec == 300 and DCC.config.ext3.illum.callEverySec == 300)
 fcHeli.alive = false
 gp.exists = false
@@ -1246,12 +1246,24 @@ check("open ground: RED's pads are fine where they are", B.surveyFarpSite(ft, "r
 local realH = land.getHeight
 land.getHeight = function(p) return (p.y > tp.z) and (p.y - tp.z) * 0.1 or 0 end   -- Vec2: y is east   -- a 10 % hillside east
 local steep = B.surveyFarpSite(ft, "blue")
-check("on a 10 % slope: no spot east of the town is usable", not steep.now.ok and steep.best == nil and steep.now.slope > 6,
-  steep.now.slope)
+check("on a 10 % slope east: a flat spot on the other side of the town (v0.81.1)", not steep.now.ok and steep.now.slope > 6
+  and steep.best ~= nil and steep.best.pass == 2 and steep.best.z < tp.z, steep.best and steep.best.pass)
 land.getHeight = realH
 local realS = land.getSurfaceType
 land.getSurfaceType = function(p) return (p.y < tp.z - 1000) and land.SurfaceType.WATER or land.SurfaceType.LAND end
-check("in the water: not usable", B.surveyFarpSite(ft, "red").now.ok == false)
+local wet = B.surveyFarpSite(ft, "red")
+check("in the water: not usable", wet.now.ok == false)
+local bc = B.farpPadCentre(ft, "blue")
+check("...a coastal town's RED FARP goes inland, away from BLUE's pads (v0.81.1)", wet.best ~= nil
+  and wet.best.z > tp.z - 1000 and ((wet.best.x - bc.x) ^ 2 + (wet.best.z - bc.z) ^ 2) >= 1200 ^ 2,
+  wet.best and wet.best.pass)
+-- nothing clear anywhere: the nearly clear spot beats a town centre
+local realSO = world.searchObjects
+world.searchObjects = function(cat, vol, fn) for _ = 1, 3 do fn() end end   -- 3 buildings everywhere
+local near = B.surveyFarpSite(ft, "blue")
+check("...and with a few buildings everywhere, the nearly clear spot (v0.81.1)", near.best ~= nil and near.best.pass == 3
+  and near.best.buildings == 3, near.best and near.best.pass)
+world.searchObjects = realSO
 land.getSurfaceType = realS
 B.surveyFarpSite(ft, "red")
 B.surveyFarpSite(ft, "blue")

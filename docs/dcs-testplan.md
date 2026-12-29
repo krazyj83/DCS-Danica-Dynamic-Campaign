@@ -356,11 +356,13 @@ v0.51.0: pilotsider, seneste sorties og ugentligt Discord-resumé.
 
 1. Få mange spillere spredt over fronten, eller sæt `ext4.perf.levels` lavt i en testbuild.
 
-**Forvent:** Over 700 jordenheder: alle får *"Server busy …"*, live-zonen skrumper, og færre delinger spawner.
+**Forvent:** Over 300 jordenheder: alle får *"Server busy …"*, live-zonen skrumper, og færre delinger spawner.
 Når tallet falder 15 % under grænsen, kommer det tilbage.
 
 Feedback:
 v0.57.0: performance guard fra 550 / 800 enheder (var 700 / 1000).
+v0.81, 29. dec: ønske: guard fra 300 jordenheder (lag på Syria).
+Ændret i v0.81.1: guard fra 300 / 450 enheder (var 550 / 800).
 
 ### S-307
 **Minelægger uden Currenthill-mod**
@@ -1381,7 +1383,7 @@ Rettet i v0.56.0: en helikopter på byens FARP-pads (1,5 km fra byen) var uden f
 
 ### P-709
 **FARP-pladser: ud af byer og skove**
-`Status: IKKE TESTET` · Spillere: 0-1 (server + 1 pilot) · Kort: alle · Siden v0.74 · Offline: test_ext4
+`Status: RETEST` · Spillere: 0-1 (server + 1 pilot) · Kort: alle · Siden v0.74 · Offline: test_ext4
 
 1. Start missionen og vent 3 minutter. Se i dcs.log efter "DCC: FARP site …" (en linje per by og side) og
    "DCC: FARP site survey done".
@@ -1395,6 +1397,12 @@ Rettet i v0.56.0: en helikopter på byens FARP-pads (1,5 km fra byen) var uden f
 i skov skal markeres med hånden.
 
 Feedback: v0.72, 24. nov: FARP'erne står enten i en skov eller midt i en by, med meget lidt plads at manøvrere på.
+v0.81, 29. dec: ønske: FARP'er uden for byerne og på plan grund. Loggen fra Syria: 14 af 16 pladser dårlige, 8 uden
+forslag (kystbyernes RED-side lå i havet).
+Rettet i v0.81.1: Syria bygget med surveyens 6 forslag (Daraa, Homs og Quneitra RED, Tyre BLUE, Zahle begge).
+Uden plads på egen side søger surveyen nu hele vejen rundt om byen ud til 8 km, mindst 1,2 km fra den anden sides
+FARP, og til sidst en næsten fri plads. Kør Syria igen og send `farp_sites_Syria.json` (eller dcs.log): så kommer
+Irbid, Sidon, Tartus, Tyre RED og Homs BLUE med i næste build.
 
 ### P-710
 **FCR på FARP'erne**

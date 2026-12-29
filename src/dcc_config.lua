@@ -8,7 +8,7 @@
 DCC = DCC or {}
 
 DCC.config = {
-  version         = "0.81.0",
+  version         = "0.81.1",
 
   -- Which theater pack and era catalog to run. "auto" picks the theater from
   -- env.mission.theatre (the map the mission was built on).
@@ -244,6 +244,9 @@ DCC.config = {
       sideMarginM = 300,             -- BLUE's spots east of the town, RED's west, at least this far off the middle
       kmPenalty = 2,                 -- score per km from the town (closer is better)
       markMaxKm = 6,                 -- a marker counts within this distance of the town
+      wideRingsKm = { 1.5, 2.5, 3.5, 4.5, 6, 8 },   -- v0.81.1: no spot on its own side - all round the town, this far
+      minApartKm = 1.2,              -- v0.81.1: ...but at least this far from the other side's pads
+      relaxBuildings = 5, relaxSlopeM = 9,   -- v0.81.1: last resort, a nearly clear spot (better than a town centre)
     },
     antishipChance = 0.4,     -- chance per hour of an AI strike on a known enemy ship
     -- v0.56: the missions' winds (make_mission.py; DCS cannot change wind while a mission runs). Prevailing
@@ -607,7 +610,7 @@ DCC.config = {
     repair = { weight = 1000.01, charge = 2, km = 3 },    -- charge x crateSU = 20 SU
     -- 16. Performance guard: fewer live units when DCS carries many ground units
     perf = { everySec = 60, restore = 0.85, minRadiusKm = 20,
-             levels = { { units = 550, scale = 0.7 }, { units = 800, scale = 0.45 } } },   -- v0.57: was 700 / 1000
+             levels = { { units = 300, scale = 0.7 }, { units = 450, scale = 0.45 } } },   -- v0.81.1: was 550 / 800 (v0.57: 700 / 1000)
   },
 
   -- v0.49: air assault missions (dcc_ext5.lua) and their AI gunship escort (dcc_dcs_ext5.lua)

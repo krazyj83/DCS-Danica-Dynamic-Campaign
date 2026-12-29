@@ -6,6 +6,23 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.81.1 — 2026-12-29
+
+**Changed**
+- **Performance guard from 300 ground units** (was 550): above 300 the live war shrinks (level 1, scale 0.7),
+  above 450 further (level 2, scale 0.45, was 800). Players are told "Server busy …". Config `ext4.perf.levels`.
+- **FARP survey looks further** (team: FARPs outside the towns, on level ground). When a town has no clear, flat
+  spot on a side's own side, the survey now searches all round it out to 8 km (RED's side of a coastal town is the
+  sea), at least 1.2 km from the other side's FARP, and last for a nearly clear spot (at most 5 buildings, 9 m
+  slope). Config `world.farpSurvey.wideRingsKm`, `minApartKm`, `relaxBuildings`, `relaxSlopeM`.
+
+**Fixed**
+- **Syria FARPs moved out of towns and off slopes** where the 29 Dec survey found a spot: Daraa, Homs and Quneitra
+  (RED), Tyre (BLUE) and Zahle (both) - `theaters/farp_sites/farp_sites_Syria.json`. The rest (Irbid, Sidon,
+  Tartus, Tyre RED, Homs BLUE) get theirs from the wider survey on the next run.
+
+---
+
 ## 0.81.0 — 2026-12-29
 
 Lag on Syria, 29 Dec: the server fell from 58 to 8-15 fps over two hours, with stalls of 0.5-3 s from the start.
