@@ -200,6 +200,7 @@ function GroupMT:isExist() return self.exists end
 function GroupMT:getUnits() return self.units end
 function GroupMT:getUnit(i) return self.units[i] end
 function GroupMT:getID() return self.id end
+function GroupMT:getSize() local n = 0; for _, u in ipairs(self.units) do if u.alive ~= false then n = n + 1 end end; return n end
 function GroupMT:getName() return self.name end
 -- One controller per group: records options, reports what a test says it detects (g.detected = { unit, ... }).
 function GroupMT:getController()

@@ -552,6 +552,16 @@ function B.recordWreck(o)
     local hdg = p and p.x and math.atan2(p.x.z, p.x.x) or 0
     war:addWreck({ type = ok(o.getTypeName, o), cat = wc, x = pos.x, z = pos.z, hdg = hdg, coal = ok(o.getCoalition, o) })
   elseif cat == (Object.Category.SCENERY or 5) and XC().wrecks.scenery then
+    -- v0.81: the restore explosions at start knock down more buildings; recording those made the ruins
+    -- spread a little further every restart and pushed the vehicle wrecks out of the list
+    if B.ext.restoringUntil and timer.getTime() < B.ext.restoringUntil then return end
+    local r = (XC().wrecks.sceneryMergeM or 150) ^ 2
+    for _, w in ipairs(war.state.wrecks or {}) do
+      if w.scenery and (w.x - pos.x) ^ 2 + (w.z - pos.z) ^ 2 < r then return end   -- one blast covers it
+    end
+    local n = 0
+    for _, w in ipairs(war.state.wrecks or {}) do if w.scenery then n = n + 1 end end
+    if n >= (XC().wrecks.sceneryMax or 40) then return end
     war:addWreck({ scenery = true, x = pos.x, z = pos.z })
   end
 end
@@ -559,6 +569,7 @@ end
 -- at start: put them back
 function B.restoreWrecks()
   local war = B.war
+  B.ext.restoringUntil = timer.getTime() + (XC().wrecks.restoreQuietS or 60)
   for _, w in ipairs(war.state.wrecks or {}) do
     if w.scenery then
       ok(trigger.action.explosion, { x = w.x, y = land.getHeight({ x = w.x, y = w.z }), z = w.z }, 120)

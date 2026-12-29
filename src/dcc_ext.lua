@@ -452,6 +452,27 @@ function War:wrecksTick()
   local maxAge = X(self).wrecks.days * 86400 / self.cfg.tickSeconds
   for _, w in ipairs(list) do if self.state.tick - w.tick <= maxAge then keep[#keep + 1] = w end end
   self.state.wrecks = keep
+  self:pruneSceneryWrecks()
+end
+
+-- v0.81: ruined buildings are one blast each at start. Saves from v0.80 and older hold up to 100 of them
+-- side by side (the start-up blasts were saved again): keep the newest spot per sceneryMergeM, at most sceneryMax.
+function War:pruneSceneryWrecks()
+  local cfg = X(self).wrecks
+  local r, max = (cfg.sceneryMergeM or 150) ^ 2, cfg.sceneryMax or 40
+  local list, kept, out = self.state.wrecks, {}, {}
+  for i = #list, 1, -1 do                       -- newest first
+    local w, drop = list[i], false
+    if w.scenery then
+      if #kept >= max then drop = true end
+      for _, k in ipairs(kept) do
+        if not drop and (k.x - w.x) ^ 2 + (k.z - w.z) ^ 2 < r then drop = true end
+      end
+      if not drop then kept[#kept + 1] = w end
+    end
+    if not drop then table.insert(out, 1, w) end
+  end
+  self.state.wrecks = out
 end
 
 -- ===========================================================================

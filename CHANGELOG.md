@@ -6,6 +6,35 @@ Each entry: **Added** (new), **Changed** (works differently), **Fixed** (was bro
 
 ---
 
+## 0.81.0 — 2026-12-29
+
+Lag on Syria, 29 Dec: the server fell from 58 to 8-15 fps over two hours, with stalls of 0.5-3 s from the start.
+
+**Added**
+- **`DCC perf:` line in dcs.log** every war tick: players, groups and units (all / DCC's), contacts per side, open
+  missions, F10 marks (sent / kept / removed), wrecks and ruins, buildings destroyed and DCS base captures since
+  the start. To set against FPSmon next time. Config `perf.logEveryTicks`.
+
+**Changed**
+- **The F10 map is no longer redrawn in full.** The war layer (~300 marks every 5 min) and the intel layer (two marks
+  per known contact every 60 s, growing all evening) were removed and sent again to every client each time. A mark
+  that would be drawn again unchanged now stays on the map; only new, changed and gone marks are sent (offline:
+  0 of 307 sent on an unchanged redraw). Config `perf.stableMarks` (`false`: the old way).
+- **Mission difficulty tags are worked out once per side and mission per war tick.** Every player's menu is rebuilt
+  on each tick, take, join and rescue, and each [E]/[M]/[H] used to scan all known contacts again (80-90 % of the
+  menu rebuild offline). Config `missions.difficulty.cacheS`.
+
+**Fixed**
+- **FARP pads flipped sides by DCS's own base capture** (99 times at Quneitra and Irbid in one evening, each one a
+  capture event for every script and hook on the server). DCS auto-capture is now off on every `DCC_FARP_` pad,
+  and a pad DCS flipped anyway is put back to its side.
+- **Ruins spread at every restart.** The blasts that put destroyed buildings back at start knocked down more
+  buildings (1666 at this start), and those were saved again, pushing the vehicle wrecks out of the list. Start-up
+  damage is no longer saved, ruins within 150 m count as one, and at most 40 are kept; old saves are thinned on load.
+  Config `ext.wrecks.sceneryMax`, `sceneryMergeM`, `restoreQuietS`.
+
+---
+
 ## 0.80.0 — 2026-12-23
 
 **Added**
